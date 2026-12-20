@@ -1,0 +1,65 @@
+# 听雪 iOS 原生版
+
+Swift + SwiftUI 真原生重写（不是 HTML 壳）。目标机 iPhone 13 Mini / iOS 16.6，
+最低部署 iOS 15.0，未签名 IPA 用巨魔 TrollStore 安装。应用名「听雪」，
+bundle id `com.tingxue.app`，图标雪花 + 玫红播放三角。
+
+## 功能
+
+- **播放**：AVFoundation/AVPlayer，后台音频模式（`UIBackgroundModes: audio`），
+  `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` 锁屏/控制中心控制
+  （播放/暂停/上下首/进度拖动/快进快退 15 秒），耳机拔掉自动暂停，来电中断恢复。
+- **离线下载**：长按歌曲或播放页下载按钮，音频 + 逐字歌词 + 封面一起缓存到
+  `Documents/Downloads`；没网播已下载 + 歌词。「下载」页看列表/占用/删除，
+  可导入本地音频，也可从「文件」App 往听雪文件夹放音频自动扫描。
+- **多源搜索**：网易云 / 酷狗 / 酷我 / B站 / QQ 并行搜，逐源状态 + 来源徽章 + 按源筛选。
+- **队列/模式**：播放队列（查看/跳转/移除/加入队列），顺序/随机/单曲循环。
+- **逐字歌词**：网易云 yrc 逐字高亮，lrc 逐行兜底；自动居中滚动、手动滚动不抢、点行跳转。
+- **网易云账号**：扫码登录（二维码本地生成，unikey 不发第三方；MUSIC_U 只存本机钥匙串）、
+  我的歌单、红心、每日推荐。注意二维码显示在本机时要用另一台设备的网易云扫，
+  或复制登录链接到网易云打开确认（后者未真机验证）。
+- **外观**：深/浅/跟随系统主题；黑胶唱片旋转（可关）；飘雪（可关）；
+  封面主导 + 单玫红强调；冬至/平安夜/圣诞文案（2026：12/21、12/24、12/25）。
+
+只播公开可播内容，不解锁 VIP；不可播如实标注原因。
+
+## 音乐来源实测（2026-12-20，VM 网络，与 Capacitor 版同接口）
+
+| 来源 | 搜索 | 播放 | 说明 |
+|---|---|---|---|
+| 网易云 | ✅ 200 | ⚠️ 公开可播才行 | 外链对 VIP/无版权跳 404 页，代码预检后如实报错；歌词/扫码 unikey ✅ |
+| 酷我 | ✅ 200 | ✅ anti.s 返回 https mp3 | |
+| B站 | ✅ 200（需 buvid3） | ✅ dash 音频流 | 流需 Referer，AVURLAsset 设头 |
+| 酷狗 | ✅ 200 | ❌ getdata err_code 30020 | 风控/付费，如实报错 |
+| QQ | ❌ 连接被远端断开 | ❌ 需 vkey | 保留代码路径，失败只标该源 |
+
+## 工程结构
+
+```
+Tingxue.xcodeproj/          手写工程（objectVersion 56，共享 scheme Tingxue）
+Tingxue/
+  TingxueApp.swift          入口、根视图、自定义 tab、迷你播放条、飘雪、封面组件
+  Models.swift              Track/歌单/歌词模型、主题、节日文案
+  API.swift                 五源搜索/播放解析/歌词/网易云账号接口
+  Auth.swift                扫码登录、钥匙串、二维码本地生成
+  Player.swift              AVPlayer、队列模式、锁屏控制、后台音频
+  Downloads.swift           离线下载缓存、本地文件导入/扫描
+  Lyrics.swift              yrc/lrc 解析、逐字歌词视图
+  Views.swift               首页/搜索/歌单/下载/我的
+  NowPlayingView.swift      正在播放、黑胶、队列
+  Info.plist                后台音频、ATS 放行 http 源、文件共享
+  Assets.xcassets/          AppIcon（构建时由脚本生成 PNG）、AccentColor
+scripts/
+  ios-native-build.sh       云端未签名构建打包 IPA（见 WORKFLOW-CHANGE.md）
+  generate-icon.py          纯标准库生成 1024 图标 PNG（无 PIL 依赖）
+```
+
+## 构建
+
+本机 Linux 无 Xcode，走 GitHub Actions macOS runner：见 `WORKFLOW-CHANGE.md`。
+脚本产物 `release/tingxue.ipa`（与 Capacitor 版同名，workflow 回写步骤原样复用）。
+
+## 未验证
+
+IPA 云端构建、巨魔安装、真机后台/锁屏、扫码 803、http 源播放、B站 Referer 流、
+离线下载全流程——都需构建后真机验收，代码侧已按接口实测结果实现并如实标注失败源。
