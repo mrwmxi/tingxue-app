@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 import CoreImage
 
-// 正在播放（与网页版同一套视觉）：封面取色流动背景 + 黑胶转动/唱针/呼吸光晕 +
-// 逐字歌词（网页版歌词页头：小封面+标题）+ 队列 + 红心 + 下载。单玫红强调，深浅双主题。
+// 正在播放（空间版同色板）：封面取色背景 + 黑胶转动/唱针/呼吸光晕 +
+// 逐字歌词玫红高亮 + 队列 + 红心 + 下载。迷你条「词」可直达歌词页。
 struct NowPlayingView: View {
     @EnvironmentObject var player: Player
     @EnvironmentObject var app: AppState
@@ -11,21 +11,26 @@ struct NowPlayingView: View {
     @EnvironmentObject var downloads: DownloadStore
     @Environment(\.dismiss) var dismiss
     @Environment(\.colorScheme) var scheme
-    @State private var showLyrics = false
+    @State private var showLyrics: Bool
     @State private var showQueue = false
     @State private var scrubbing = false
     @State private var scrubValue: Double = 0
     @State private var tint: Color = .rose
     @State private var flow = false
 
+    init(startLyrics: Bool = false) {
+        _showLyrics = State(initialValue: startLyrics)
+    }
+
     private var pal: TXPalette { TXPalette.resolve(scheme) }
 
     var body: some View {
-        NavigationView {
+        Group {
             ZStack {
                 background
                 if let track = player.current {
                     VStack(spacing: 14) {
+                        topBar(track)
                         if showLyrics {
                             lyricsHeader(track)
                             LyricsView(lines: player.lyrics, currentTime: player.currentTime) { t in
@@ -53,22 +58,6 @@ struct NowPlayingView: View {
                     Text("还没有在播的歌").foregroundColor(pal.muted)
                 }
             }
-            .navigationTitle("正在播放")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        dismiss()
-                    } label: { Image(systemName: "chevron.down") }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        showLyrics.toggle()
-                    } label: {
-                        Image(systemName: showLyrics ? "music.note" : "text.quote")
-                    }
-                }
-            }
             .sheet(isPresented: $showQueue) {
                 QueueView()
                     .environmentObject(player)
@@ -78,7 +67,37 @@ struct NowPlayingView: View {
             .task(id: player.current?.id) { await loadTint() }
             .onAppear { flow = true }
         }
-        .navigationViewStyle(.stack)
+    }
+
+    // 顶部：左圆形收起、中间歌名、右「词」胶囊
+    private func topBar(_ track: Track) -> some View {
+        HStack {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(pal.text)
+                    .frame(width: 44, height: 44)
+                    .background(pal.surface.opacity(0.85))
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(pal.border.opacity(0.6), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            Spacer()
+            Text(showLyrics ? "歌词" : "正在播放")
+                .font(.system(size: 16, weight: .bold)).foregroundColor(pal.text)
+            Spacer()
+            Button { showLyrics.toggle() } label: {
+                Text(showLyrics ? "碟" : "词")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(showLyrics ? .white : pal.text)
+                    .frame(width: 44, height: 44)
+                    .background(showLyrics ? Color.rose : pal.surface.opacity(0.85))
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(pal.border.opacity(0.6), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.top, 10)
     }
 
     // 取色背景流动：封面放大模糊缓慢漂移 + 主色渐变罩，深浅主题各自压暗/提亮保文字可读
@@ -109,7 +128,7 @@ struct NowPlayingView: View {
     // 网页版歌词页头：84 封面 + 标题/歌手
     private func lyricsHeader(_ track: Track) -> some View {
         HStack(spacing: 16) {
-            CoverImage(url: track.cover, size: 84, corner: 14)
+            CoverImage(url: track.cover, size: 64, corner: 16)
             VStack(alignment: .leading, spacing: 4) {
                 Text(track.title).font(.title3.weight(.bold))
                     .foregroundColor(pal.text).lineLimit(1)
@@ -237,7 +256,14 @@ struct NowPlayingView: View {
                 Image(systemName: "text.quote").font(.title3)
                     .foregroundColor(showLyrics ? .rose : pal.muted)
             }
-            Text(player.mode.label).font(.caption).foregroundColor(pal.muted)
+            Button { showQueue = true } label: {
+                VStack(spacing: 1) {
+                    Image(systemName: "list.bullet").font(.title3)
+                    Text("\(player.queue.count)").font(.system(size: 10, weight: .bold))
+                }
+                .foregroundColor(pal.muted)
+            }
+            .buttonStyle(.plain)
         }
     }
 

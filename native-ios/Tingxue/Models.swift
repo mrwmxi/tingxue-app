@@ -91,11 +91,17 @@ enum AppTheme: String, CaseIterable {
 }
 
 struct Festival {
-    var title: String        // 主标题（当前阶段的主倒计时）
+    var title: String        // 旧主标题（保留兼容，不再作首页大标题）
     var text: String         // 副文案
-    var greeting: String     // 按北京时间时段的问候
-    var winterLine: String   // 冬至行：葡萄成熟时还有 X 天 / 今天冬至，葡萄成熟时 / 冬至已过…
-    var christmasLine: String // 圣诞行：距圣诞还有 X 天 / 今天平安夜 / 圣诞快乐…
+    var greeting: String     // 按北京时间时段的问候（Hi，晚上好）
+    var winterLine: String
+    var christmasLine: String
+    var dateLine: String = ""       // 12月20日 星期日
+    var countdownLine: String = ""  // 橙色行：距冬至还有 X 天 · 距圣诞还有 X 天（动态）
+    var grapeLine: String = ""      // 葡萄成熟时副文案（不作大标题）
+    var christmasCardTitle: String = "" // 圣诞歌单 · 还有 X 天（动态）
+    var toWinter: Int = 0
+    var toChristmas: Int = 0
 }
 
 // 冬至日期逐年不同，不能写死 12/21：2026 年冬至为北京时间 12 月 22 日 04:50
@@ -150,34 +156,55 @@ func festivalBanner(now: Date = Date()) -> Festival {
         christmasLine = "圣诞已过，雪还在下"
     }
 
+    // 首页新版文案（空间版复刻）：日期行 + 橙色双倒计时 + 葡萄副文案，全部动态算
+    let weekdayNames = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"]
+    let wd = cal.component(.weekday, from: now)
+    let dateLine = "\(cal.component(.month, from: now))月\(cal.component(.day, from: now))日 \(weekdayNames[max(0, min(6, wd - 1))])"
+    let winterPart: String
+    if toWinter > 0 { winterPart = "距冬至还有 \(toWinter) 天" }
+    else if toWinter == 0 { winterPart = "今天冬至" }
+    else { winterPart = "冬至已过" }
+    let christmasPart: String
+    if toChristmas > 1 { christmasPart = "距圣诞还有 \(toChristmas) 天" }
+    else if toChristmas == 1 { christmasPart = "明天圣诞" }
+    else if toChristmas == 0 { christmasPart = "今天圣诞" }
+    else { christmasPart = "圣诞已过" }
+    let countdownLine = "\(winterPart) · \(christmasPart)"
+    let grapeLine: String
+    if toWinter > 0 { grapeLine = "葡萄成熟时还有 \(toWinter) 天 · 冬至大如年，听首暖的" }
+    else if toWinter == 0 { grapeLine = "今天冬至，葡萄成熟时" }
+    else { grapeLine = "葡萄成熟时 · 雪落的时候，歌声最清楚" }
+    let christmasCardTitle: String
+    if toChristmas > 1 { christmasCardTitle = "圣诞歌单 · 还有 \(toChristmas) 天" }
+    else if toEve == 0 { christmasCardTitle = "圣诞歌单 · 平安夜" }
+    else if toChristmas == 1 { christmasCardTitle = "圣诞歌单 · 明天圣诞" }
+    else if toChristmas == 0 { christmasCardTitle = "圣诞歌单 · 圣诞快乐" }
+    else { christmasCardTitle = "圣诞歌单 · 雪还在下" }
+    func fest(_ title: String, _ text: String) -> Festival {
+        Festival(title: title, text: text, greeting: greeting,
+                 winterLine: winterLine, christmasLine: christmasLine,
+                 dateLine: dateLine, countdownLine: countdownLine,
+                 grapeLine: grapeLine, christmasCardTitle: christmasCardTitle,
+                 toWinter: toWinter, toChristmas: toChristmas)
+    }
+
     // 主标题阶段：冬至前（含当天）冬至为主，之后圣诞为主
     if toWinter > 0, toWinter <= 14 {
-        return Festival(title: "葡萄成熟时还有 \(toWinter) 天",
-                        text: "冬至大如年（12 月 \(winterDay) 日），听首暖的",
-                        greeting: greeting, winterLine: winterLine, christmasLine: christmasLine)
+        return fest("葡萄成熟时还有 \(toWinter) 天", "冬至大如年（12 月 \(winterDay) 日），听首暖的")
     }
     if toWinter == 0 {
-        return Festival(title: "今天冬至，葡萄成熟时",
-                        text: "冬至大如年，听首暖的",
-                        greeting: greeting, winterLine: winterLine, christmasLine: christmasLine)
+        return fest("今天冬至，葡萄成熟时", "冬至大如年，听首暖的")
     }
     if toWinter < 0, toEve > 0 {  // 冬至已过（同年）才切圣诞为主，年初不误报
-        return Festival(title: "距圣诞还有 \(toChristmas) 天",
-                        text: "冬至已过，圣诞在路上",
-                        greeting: greeting, winterLine: winterLine, christmasLine: christmasLine)
+        return fest("距圣诞还有 \(toChristmas) 天", "冬至已过，圣诞在路上")
     }
     if toEve == 0 {
-        return Festival(title: "今天平安夜",
-                        text: "平安夜，愿你平安",
-                        greeting: greeting, winterLine: winterLine, christmasLine: christmasLine)
+        return fest("今天平安夜", "平安夜，愿你平安")
     }
     if toChristmas == 0 {
-        return Festival(title: "圣诞快乐",
-                        text: "雪落有声，歌声最清楚",
-                        greeting: greeting, winterLine: winterLine, christmasLine: christmasLine)
+        return fest("圣诞快乐", "雪落有声，歌声最清楚")
     }
-    return Festival(title: "听雪", text: "雪落的时候，歌声最清楚",
-                    greeting: greeting, winterLine: winterLine, christmasLine: christmasLine)
+    return fest("听雪", "雪落的时候，歌声最清楚")
 }
 
 // MARK: - 工具
@@ -225,15 +252,22 @@ struct TXPalette {
     var text: Color
     var muted: Color
     var border: Color
+    var pinkSoft: Color   // 四卡粉圆底
+    var orange: Color     // 倒计时橙
+    var cardShadow: Color
 
     static func resolve(_ scheme: ColorScheme) -> TXPalette {
         if scheme == .dark {
             return TXPalette(bg: Color(hex: 0x141017), surface: Color(hex: 0x1F1822),
                              surface2: Color(hex: 0x2A2030), text: Color(hex: 0xF5F0F4),
-                             muted: Color(hex: 0xB8A8B5), border: Color(hex: 0x3A2C3D))
+                             muted: Color(hex: 0xB8A8B5), border: Color(hex: 0x3A2C3D),
+                             pinkSoft: Color(hex: 0x3A1E2A), orange: Color(hex: 0xF0A13C),
+                             cardShadow: Color.black.opacity(0.45))
         }
         return TXPalette(bg: Color(hex: 0xFAF6F8), surface: Color(hex: 0xFFFFFF),
                          surface2: Color(hex: 0xF3E9EE), text: Color(hex: 0x241A20),
-                         muted: Color(hex: 0x7D6A74), border: Color(hex: 0xEADBE2))
+                         muted: Color(hex: 0x7D6A74), border: Color(hex: 0xEADBE2),
+                         pinkSoft: Color(hex: 0xFDE7EE), orange: Color(hex: 0xE8890C),
+                         cardShadow: Color(hex: 0xC75A78).opacity(0.14))
     }
 }

@@ -75,6 +75,7 @@ enum LyricsParser {
 
 // 歌词视图：逐字高亮、当前行平滑居中、手动滚动不抢（停手 2.5s 回位）、点行跳转
 struct LyricsView: View {
+    @Environment(\.colorScheme) var scheme
     var lines: [LyricLine]
     var currentTime: Double
     var onSeek: (Double) -> Void
@@ -83,9 +84,9 @@ struct LyricsView: View {
     var body: some View {
         if lines.isEmpty {
             VStack(spacing: 8) {
-                Image(systemName: "text.quote").font(.largeTitle).foregroundColor(.secondary)
-                Text("暂无歌词").font(.headline)
-                Text("这首歌还没有歌词，听个纯享版").font(.subheadline).foregroundColor(.secondary)
+                Image(systemName: "text.quote").font(.largeTitle).foregroundColor(TXPalette.resolve(scheme).muted)
+                Text("暂无歌词").font(.headline).foregroundColor(TXPalette.resolve(scheme).text)
+                Text("这首歌还没有歌词，听个纯享版").font(.subheadline).foregroundColor(TXPalette.resolve(scheme).muted)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -122,7 +123,7 @@ struct LyricsView: View {
         if let words = line.words, active {
             // 逐字：已唱玫红、未唱次级色
             words.reduce(Text("")) { acc, w in
-                acc + Text(w.text).foregroundColor(currentTime >= w.t ? .rose : .secondary)
+                acc + Text(w.text).foregroundColor(currentTime >= w.t ? .rose : TXPalette.resolve(scheme).muted)
             }
             .font(.system(size: 22, weight: .bold))
             .multilineTextAlignment(.center)
@@ -130,7 +131,7 @@ struct LyricsView: View {
         } else {
             Text(line.text)
                 .font(active ? .system(size: 22, weight: .bold) : .system(size: 18))
-                .foregroundColor(active ? .primary : .secondary)
+                .foregroundColor(active ? TXPalette.resolve(scheme).text : TXPalette.resolve(scheme).muted)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, alignment: .center)
         }

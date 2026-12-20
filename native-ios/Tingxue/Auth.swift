@@ -114,6 +114,7 @@ struct LoginView: View {
     @EnvironmentObject var auth: AuthStore
     @EnvironmentObject var app: AppState
     @Environment(\.dismiss) var dismiss
+    @Environment(\.colorScheme) var scheme
     @State private var qrImage: UIImage?
     @State private var loginURL: String = ""
     @State private var status: String = "正在生成二维码…"
@@ -135,8 +136,9 @@ struct LoginView: View {
                     ProgressView().frame(width: 230, height: 230)
                 }
                 Text(status).font(.headline)
+                    .foregroundColor(TXPalette.resolve(scheme).text)
                 Text("请用另一台设备上的网易云音乐 App 扫码\n（本机没法扫自己的屏幕；也可复制链接到网易云打开确认，未真机验证）")
-                    .font(.footnote).foregroundColor(.secondary)
+                    .font(.footnote).foregroundColor(TXPalette.resolve(scheme).muted)
                     .multilineTextAlignment(.center)
                 HStack(spacing: 12) {
                     Button("刷新二维码") { Task { await start() } }
@@ -151,6 +153,8 @@ struct LoginView: View {
                 Spacer()
             }
             .padding(.top, 32)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(TXPalette.resolve(scheme).bg)
             .navigationTitle("扫码登录网易云")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
