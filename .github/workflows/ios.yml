@@ -1,0 +1,80 @@
+name: iOS IPA (unsigned, TrollStore)
+
+# 听雪 iOS 未签名 IPA：macOS runner 上 Capacitor 构建，巨魔 TrollStore 伪签名安装。
+# 说明见 docs/ios-build.md。私有仓库 macOS 分钟按 10 倍计费，注意用量。
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write   # 把构建结果（IPA 分片/失败日志）回写到 ipa-output 分支，供无 Actions 工具时取回
+
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: false
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Build unsigned IPA
+        id: build
+        run: |
+          set -o pipefail
+          bash scripts/ios-build.sh 2>&1 | tee /tmp/build.log
+
+      - name: Upload IPA artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tingxue-ipa
+          path: |
+            release/tingxue.ipa
+            release/tingxue.ipa.sha256
+          retention-days: 30
+
+      # Muse 的 GitHub 连接器没有 Actions/artifact 工具，无法直接下载 artifact。
+      # 因此把结果回写到孤儿分支 ipa-output：成功时 IPA 做 base64 分片（每片 <1MB，
+      # 可经 get_file_contents 取回拼装），失败时回写日志尾部。分支可随时删除。
+      - name: Publish result to ipa-output branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_OK: ${{ steps.build.outcome }}
+        run: |
+          set -e
+          OUT=/tmp/ipa-out
+          rm -rf "$OUT" && mkdir -p "$OUT/chunks"
+          if [ "$BUILD_OK" = "success" ] && [ -f release/tingxue.ipa ]; then
+            base64 -i release/tingxue.ipa | tr -d '\n' > /tmp/ipa.b64
+            split -b 700000 /tmp/ipa.b64 "$OUT/chunks/part-"
+            cp release/tingxue.ipa.sha256 "$OUT/" || true
+            unzip -l release/tingxue.ipa > "$OUT/ipa-contents.txt" || true
+            STATUS=success
+          else
+            tail -c 300000 /tmp/build.log > "$OUT/build-log-tail.txt" || true
+            STATUS=failure
+          fi
+          printf '{"status":"%s","run_id":"%s","sha":"%s","ref":"%s"}\n' \
+            "$STATUS" "$GITHUB_RUN_ID" "$GITHUB_SHA" "$GITHUB_REF_NAME" > "$OUT/status.json"
+          cd "$OUT"
+          git init -q -b ipa-output
+          git add -A
+          git -c user.name='github-actions[bot]' \
+              -c user.email='github-actions[bot]@users.noreply.github.com' \
+              commit -qm "ios build $STATUS run $GITHUB_RUN_ID"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            HEAD:ipa-output
+          echo "published $STATUS to ipa-output"
