@@ -33,7 +33,7 @@ jobs:
         id: build
         run: |
           set -o pipefail
-          bash scripts/ios-build.sh 2>&1 | tee /tmp/build.log
+          bash scripts/ios-native-build.sh 2>&1 | tee /tmp/build.log
 
       - name: Upload IPA artifact
         if: success()
