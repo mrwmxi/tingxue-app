@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>听雪</title>
+<link rel="icon" href="./icon.svg" />
+</head>
+<body>
+<canvas id="snow"></canvas>
+<div id="app">
+  <header>
+    <div class="brand"><img src="./icon.svg" alt="" /><span>听雪</span></div>
+    <nav id="tabs">
+      <button data-view="home" class="on">首页</button>
+      <button data-view="search">搜索</button>
+      <button data-view="playlists">我的歌单</button>
+      <button data-view="daily">每日推荐</button>
+    </nav>
+    <div class="head-actions">
+      <button id="snow-toggle" title="飘雪开关">❄</button>
+      <button id="theme-toggle" title="深浅主题">◐</button>
+      <button id="login-btn">登录</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="view-home" class="view on">
+      <div class="hero">
+        <div class="vinyl-wrap"><div id="vinyl" class="vinyl"><img id="vinyl-cover" alt="" /><div class="vinyl-hole"></div></div></div>
+        <div class="hero-text">
+          <h1 id="fest-title">听雪</h1>
+          <p id="fest-text"></p>
+          <p id="now-title" class="now-title">还没开始播放</p>
+          <p id="now-artist" class="muted"></p>
+          <div class="quick-search">
+            <input id="home-q" placeholder="搜歌：试试 Nightwish / 周志华" />
+            <button id="home-go" class="primary">搜索</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-search" class="view">
+      <div class="searchbar">
+        <input id="q" placeholder="歌曲 / 歌手，多源一起搜" />
+        <button id="go" class="primary">搜索</button>
+      </div>
+      <div id="source-filters" class="chips"></div>
+      <div id="source-status" class="muted small"></div>
+      <ul id="results" class="track-list"></ul>
+    </section>
+
+    <section id="view-playlists" class="view">
+      <div id="playlist-area"><p class="muted">登录网易云后同步你的歌单与喜欢的音乐。</p></div>
+      <ul id="playlist-tracks" class="track-list"></ul>
+    </section>
+
+    <section id="view-daily" class="view">
+      <div id="daily-area"><p class="muted">登录后查看每日推荐。</p></div>
+      <ul id="daily-tracks" class="track-list"></ul>
+    </section>
+
+    <section id="view-lyrics" class="view">
+      <button id="lyrics-back">← 返回</button>
+      <div class="lyrics-head">
+        <img id="ly-cover" alt="" />
+        <div><h2 id="ly-title"></h2><p id="ly-artist" class="muted"></p></div>
+      </div>
+      <div id="lyrics" class="lyrics"></div>
+    </section>
+  </main>
+
+  <aside id="queue-drawer">
+    <div class="queue-head"><strong>播放队列</strong><button id="queue-close">✕</button></div>
+    <ul id="queue-list" class="track-list"></ul>
+  </aside>
+
+  <footer id="playerbar">
+    <img id="bar-cover" alt="" />
+    <div class="bar-meta"><div id="bar-title">听雪</div><div id="bar-artist" class="muted small"></div></div>
+    <button id="like-btn" title="红心（网易云）">♡</button>
+    <button id="prev-btn">⏮</button>
+    <button id="play-btn" class="play-main">▶</button>
+    <button id="next-btn">⏭</button>
+    <span id="cur-time" class="small">0:00</span>
+    <input id="progress" type="range" min="0" max="1000" value="0" />
+    <span id="dur-time" class="small">0:00</span>
+    <button id="mode-btn" title="播放模式">顺序</button>
+    <input id="volume" type="range" min="0" max="100" value="80" title="音量" />
+    <button id="lyrics-btn">词</button>
+    <button id="queue-btn">队列</button>
+  </footer>
+  <div id="toast"></div>
+
+  <div id="login-modal" class="modal">
+    <div class="modal-card">
+      <h3>网易云扫码登录</h3>
+      <canvas id="qr-canvas" width="220" height="220"></canvas>
+      <p id="qr-status" class="muted">二维码本地生成，登录态只存本机</p>
+      <button id="qr-refresh">重新生成</button>
+      <button id="login-close">关闭</button>
+    </div>
+  </div>
+</div>
+<audio id="audio" preload="auto"></audio>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

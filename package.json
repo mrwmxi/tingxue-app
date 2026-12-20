@@ -1,0 +1,22 @@
+{
+  "dependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/preferences": "^6.0.3",
+    "qrcode": "^1.5.4"
+  },
+  "description": "听雪 - Capacitor + Vite Web UI (step 1: web core)",
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0",
+    "vite": "^6.0.7"
+  },
+  "name": "tingxue-app",
+  "private": true,
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "preview": "vite preview --host 127.0.0.1 --port 4173"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

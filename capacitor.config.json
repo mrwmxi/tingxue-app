@@ -1,0 +1,1 @@
+{"appId":"com.tingxue.app","appName":"听雪","plugins":{"CapacitorHttp":{"enabled":true}},"server":{"androidScheme":"https","iosScheme":"capacitor"},"webDir":"dist"}
