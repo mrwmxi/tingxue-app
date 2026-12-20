@@ -146,7 +146,7 @@ final class Player: ObservableObject {
                         asset = AVURLAsset(url: playable.url)
                     } else {
                         asset = AVURLAsset(url: playable.url, options: [
-                            AVURLAssetHTTPHeaderFieldsKey: playable.headers])
+                            "AVURLAssetHTTPHeaderFieldsKey": playable.headers])
                     }
                     item = AVPlayerItem(asset: asset)
                 }
