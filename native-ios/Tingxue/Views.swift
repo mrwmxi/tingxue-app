@@ -1,27 +1,33 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 
-// MARK: - 歌曲行（封面主导 + 来源徽章 + 下载/队列操作）
+// 与网页版（tingxue-app/src/style.css）同一套视觉的 SwiftUI 原生实现：
+// 封面主导、单玫红强调、深浅双主题色板、胶囊按钮、来源徽章色、卡片圆角 14。
+
+// MARK: - 歌曲行（网页版 .track：封面 48/圆角10、播放中 surface2+玫红描边、徽章按源配色）
 
 struct TrackRow: View {
     @EnvironmentObject var player: Player
     @EnvironmentObject var downloads: DownloadStore
     @EnvironmentObject var app: AppState
+    @Environment(\.colorScheme) var scheme
     var track: Track
     var list: [Track]
 
+    private var pal: TXPalette { TXPalette.resolve(scheme) }
     private var isCurrent: Bool { player.current?.id == track.id }
 
     var body: some View {
         HStack(spacing: 12) {
-            CoverImage(url: track.cover, size: 52)
+            CoverImage(url: track.cover, size: 48, corner: 10)
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.title)
-                    .font(.body.weight(isCurrent ? .bold : .regular))
-                    .foregroundColor(isCurrent ? .rose : .primary)
+                    .font(.body.weight(isCurrent ? .bold : .semibold))
+                    .foregroundColor(isCurrent ? .rose : pal.text)
                     .lineLimit(1)
                 Text(subtitle)
-                    .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                    .font(.caption).foregroundColor(pal.muted).lineLimit(1)
             }
             Spacer()
             if downloads.isDownloaded(track) {
@@ -29,16 +35,21 @@ struct TrackRow: View {
                     .foregroundColor(.rose).font(.footnote)
             }
             Text(track.sourceName)
-                .font(.caption2.weight(.semibold))
-                .padding(.horizontal, 7).padding(.vertical, 3)
-                .background(Color.rose.opacity(0.14))
-                .foregroundColor(.rose)
-                .cornerRadius(8)
+                .font(.system(size: 11))
+                .padding(.horizontal, 8).padding(.vertical, 2)
+                .background(pal.surface2)
+                .foregroundColor(Color.badge(track.source))
+                .overlay(Capsule().stroke(pal.border, lineWidth: 1))
+                .clipShape(Capsule())
             if track.duration > 0 {
-                Text(fmtTime(track.duration)).font(.caption).foregroundColor(.secondary)
+                Text(fmtTime(track.duration)).font(.caption).foregroundColor(pal.muted)
             }
         }
-        .padding(.vertical, 4)
+        .padding(10)
+        .background(isCurrent ? pal.surface2 : Color.clear)
+        .overlay(RoundedRectangle(cornerRadius: 14)
+                    .stroke(isCurrent ? Color.rose : Color.clear, lineWidth: 1))
+        .cornerRadius(14)
         .opacity(track.playable || downloads.isDownloaded(track) ? 1 : 0.45)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -77,88 +88,195 @@ struct TrackRow: View {
 }
 
 struct TrackList: View {
+    @Environment(\.colorScheme) var scheme
     var tracks: [Track]
     var emptyText: String = "没有结果"
 
     var body: some View {
         if tracks.isEmpty {
-            Text(emptyText).foregroundColor(.secondary)
+            Text(emptyText).foregroundColor(TXPalette.resolve(scheme).muted)
                 .frame(maxWidth: .infinity).padding(.vertical, 28)
         } else {
             LazyVStack(spacing: 2) {
                 ForEach(tracks) { track in
                     TrackRow(track: track, list: tracks)
-                    Divider().padding(.leading, 64)
                 }
             }
         }
     }
 }
 
-// MARK: - 首页
+// 胶囊按钮（网页版 button / button.primary）
+struct PillButton: View {
+    @Environment(\.colorScheme) var scheme
+    var title: String
+    var primary: Bool = false
+    var action: () -> Void
+
+    var body: some View {
+        let pal = TXPalette.resolve(scheme)
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(primary ? .bold : .regular))
+                .padding(.horizontal, 18).padding(.vertical, 10)
+                .background(primary ? Color.rose : pal.surface)
+                .foregroundColor(primary ? .white : pal.text)
+                .overlay(Capsule().stroke(primary ? Color.rose : pal.border, lineWidth: 1))
+                .clipShape(Capsule())
+        }
+    }
+}
+
+// MARK: - 首页（网页版 hero：黑胶+节日大标题+正在播放+快速搜索；
+// 原生补：问候、冬至/圣诞双倒计时、圣诞歌单卡、每日推荐）
 
 struct HomeView: View {
     @EnvironmentObject var auth: AuthStore
     @EnvironmentObject var app: AppState
-    var goSearch: () -> Void
+    @EnvironmentObject var player: Player
+    @Environment(\.colorScheme) var scheme
+    var onSearch: (String) -> Void
+    @State private var quickKeyword = ""
     @State private var daily: [Track] = []
     @State private var dailyError: String?
+    @State private var christmas: [Track] = []
+    @State private var christmasError: String?
+
+    private var pal: TXPalette { TXPalette.resolve(scheme) }
 
     var body: some View {
         NavigationView {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    festivalCard
-                    Button(action: goSearch) {
-                        HStack {
-                            Image(systemName: "magnifyingglass")
-                            Text("搜歌：网易云 / 酷狗 / 酷我 / B站 / QQ")
-                            Spacer()
-                        }
-                        .foregroundColor(.secondary)
-                        .padding(14)
-                        .background(Color.secondary.opacity(0.12))
-                        .cornerRadius(14)
-                    }
-                    Text("每日推荐").font(.title3.weight(.bold))
-                    if !auth.isLoggedIn {
-                        Text("扫码登录网易云后，这里会出现你的每日推荐和歌单（「歌单」页）。")
-                            .font(.subheadline).foregroundColor(.secondary)
-                    } else if let err = dailyError {
-                        Text("每日推荐加载失败：\(err)").font(.subheadline).foregroundColor(.secondary)
-                    } else if daily.isEmpty {
-                        ProgressView()
-                    } else {
-                        TrackList(tracks: daily)
-                    }
+                VStack(alignment: .leading, spacing: 20) {
+                    hero
+                    christmasCard
+                    dailySection
                 }
-                .padding(16)
+                .padding(18)
             }
+            .background(pal.bg)
             .navigationTitle("听雪")
             .task(id: auth.profile?.userId) { await loadDaily() }
+            .task { await loadChristmas() }
         }
         .navigationViewStyle(.stack)
     }
 
-    private var festivalCard: some View {
+    private var hero: some View {
         let fest = festivalBanner()
-        return ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: [Color(red: 0.08, green: 0.06, blue: 0.12),
-                                    Color(red: 0.35, green: 0.08, blue: 0.18)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Image(systemName: "snowflake").foregroundColor(.white)
-                    Text(fest.title).font(.title2.weight(.bold)).foregroundColor(.white)
-                }
-                Text(fest.text).font(.subheadline).foregroundColor(.white.opacity(0.85))
-                Text("2026 冬至 12/21 · 平安夜 12/24 · 圣诞 12/25")
-                    .font(.caption).foregroundColor(.white.opacity(0.6))
+        return VStack(spacing: 14) {
+            if app.vinylOn {
+                VinylView(track: player.current, playing: player.isPlaying, size: 252)
+            } else if let track = player.current {
+                CoverImage(url: track.cover, size: 252, corner: 18)
+                    .shadow(color: Color.rose.opacity(0.30), radius: 30)
+            } else {
+                CoverImage(url: "", size: 252, corner: 18)
             }
-            .padding(18)
+            VStack(spacing: 6) {
+                Text(fest.greeting)
+                    .font(.subheadline).foregroundColor(pal.muted)
+                Text(fest.title)
+                    .font(.system(size: 34, weight: .heavy))
+                    .foregroundColor(pal.text)
+                    .multilineTextAlignment(.center)
+                Text(fest.text)
+                    .font(.subheadline).foregroundColor(pal.muted)
+                // 双节倒计时：冬至（葡萄成熟时）+ 圣诞，两行都在
+                VStack(spacing: 4) {
+                    countdownRow(icon: "snowflake", text: fest.winterLine)
+                    countdownRow(icon: "sparkles", text: fest.christmasLine)
+                }
+                .padding(.top, 6)
+            }
+            VStack(spacing: 2) {
+                Text(player.current?.title ?? "还没开始播放")
+                    .font(.title3.weight(.bold)).foregroundColor(pal.text).lineLimit(1)
+                Text(player.current.map { "\($0.artist)\($0.album.isEmpty ? "" : " · \($0.album)")" } ?? "")
+                    .font(.subheadline).foregroundColor(pal.muted).lineLimit(1)
+            }
+            .padding(.top, 4)
+            HStack(spacing: 10) {
+                TextField("搜歌：试试 Nightwish / 周志华", text: $quickKeyword)
+                    .submitLabel(.search)
+                    .onSubmit { submitQuick() }
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .background(pal.surface)
+                    .foregroundColor(pal.text)
+                    .overlay(Capsule().stroke(pal.border, lineWidth: 1))
+                    .clipShape(Capsule())
+                PillButton(title: "搜索", primary: true) { submitQuick() }
+            }
         }
-        .frame(height: 132)
-        .cornerRadius(20)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+    }
+
+    private func countdownRow(icon: String, text: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon).foregroundColor(.rose).font(.footnote)
+            Text(text).font(.subheadline.weight(.semibold)).foregroundColor(pal.text)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 7)
+        .background(pal.surface)
+        .overlay(Capsule().stroke(pal.border, lineWidth: 1))
+        .clipShape(Capsule())
+    }
+
+    private func submitQuick() {
+        let kw = quickKeyword.trimmingCharacters(in: .whitespaces)
+        onSearch(kw.isEmpty ? "Nightwish" : kw)
+    }
+
+    // 圣诞歌单卡：网易云公开搜索「圣诞快乐」前 5 首，点行直接播
+    private var christmasCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                CoverImage(url: christmas.first?.cover ?? "", size: 64, corner: 12)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("圣诞歌单").font(.title3.weight(.bold)).foregroundColor(.white)
+                    Text("雪落有声 · 网易云公开可播")
+                        .font(.caption).foregroundColor(.white.opacity(0.85))
+                }
+                Spacer()
+                Image(systemName: "snowflake").foregroundColor(.white.opacity(0.9))
+            }
+            if let err = christmasError {
+                Text("圣诞歌单加载失败：\(err)")
+                    .font(.caption).foregroundColor(.white.opacity(0.9))
+                Button("重试") { Task { await loadChristmas() } }
+                    .font(.caption.weight(.bold)).foregroundColor(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+                    .overlay(Capsule().stroke(Color.white.opacity(0.7), lineWidth: 1))
+            } else if christmas.isEmpty {
+                ProgressView().tint(.white)
+            } else {
+                ForEach(christmas) { track in
+                    ChristmasRow(track: track, list: christmas)
+                }
+            }
+        }
+        .padding(16)
+        .background(LinearGradient(colors: [Color(hex: 0x241A26), Color(hex: 0x5A1024)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing))
+        .cornerRadius(18)
+        .shadow(color: Color.rose.opacity(0.25), radius: 18, y: 6)
+    }
+
+    private var dailySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("每日推荐").font(.title3.weight(.bold)).foregroundColor(pal.text)
+            if !auth.isLoggedIn {
+                Text("扫码登录网易云后，这里会出现你的每日推荐和歌单（「歌单」页）。")
+                    .font(.subheadline).foregroundColor(pal.muted)
+            } else if let err = dailyError {
+                Text("每日推荐加载失败：\(err)").font(.subheadline).foregroundColor(pal.muted)
+            } else if daily.isEmpty {
+                ProgressView()
+            } else {
+                TrackList(tracks: daily)
+            }
+        }
     }
 
     @MainActor private func loadDaily() async {
@@ -170,11 +288,56 @@ struct HomeView: View {
             dailyError = error.localizedDescription
         }
     }
+
+    @MainActor private func loadChristmas() async {
+        do {
+            let tracks = try await MusicAPI.search(source: "netease", keyword: "圣诞快乐")
+            christmas = Array(tracks.prefix(5))
+            christmasError = christmas.isEmpty ? "暂时没搜到" : nil
+        } catch {
+            christmasError = error.localizedDescription
+        }
+    }
 }
 
-// MARK: - 搜索（多源并行，逐源状态）
+// 圣诞卡内歌曲行（深底白字版 TrackRow）
+struct ChristmasRow: View {
+    @EnvironmentObject var player: Player
+    @EnvironmentObject var app: AppState
+    var track: Track
+    var list: [Track]
+
+    var body: some View {
+        HStack(spacing: 12) {
+            CoverImage(url: track.cover, size: 44, corner: 8)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(track.title).font(.subheadline.weight(.semibold))
+                    .foregroundColor(player.current?.id == track.id ? .rose : .white)
+                    .lineLimit(1)
+                Text(track.artist).font(.caption)
+                    .foregroundColor(.white.opacity(0.75)).lineLimit(1)
+            }
+            Spacer()
+            Image(systemName: "play.circle.fill").foregroundColor(.white.opacity(0.9))
+        }
+        .padding(.vertical, 4)
+        .opacity(track.playable ? 1 : 0.45)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if track.playable {
+                player.play(track: track, in: list)
+            } else {
+                app.toast(track.reason.isEmpty ? "不可播" : track.reason)
+            }
+        }
+    }
+}
+
+// MARK: - 搜索（多源并行，逐源状态；网页版 searchbar + chips）
 
 struct SearchView: View {
+    @Binding var seed: String
+    @Environment(\.colorScheme) var scheme
     @State private var keyword: String = ""
     @State private var results: [String: [Track]] = [:]
     @State private var errors: [String: String] = [:]
@@ -182,21 +345,21 @@ struct SearchView: View {
     @State private var filter: String = "all"
     @State private var searched: Bool = false
 
+    private var pal: TXPalette { TXPalette.resolve(scheme) }
+
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
-                    HStack {
-                        Image(systemName: "magnifyingglass").foregroundColor(.secondary)
-                        TextField("歌名 / 歌手", text: $keyword)
-                            .submitLabel(.search)
-                            .onSubmit { Task { await search() } }
-                    }
-                    .padding(11)
-                    .background(Color.secondary.opacity(0.12))
-                    .cornerRadius(12)
-                    Button("搜索") { Task { await search() } }
-                        .font(.headline).foregroundColor(.rose)
+                    TextField("歌曲 / 歌手，多源一起搜", text: $keyword)
+                        .submitLabel(.search)
+                        .onSubmit { Task { await search() } }
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                        .background(pal.surface)
+                        .foregroundColor(pal.text)
+                        .overlay(Capsule().stroke(pal.border, lineWidth: 1))
+                        .clipShape(Capsule())
+                    PillButton(title: "搜索", primary: true) { Task { await search() } }
                 }
                 .padding(16)
 
@@ -211,29 +374,41 @@ struct SearchView: View {
                 }
                 if searched {
                     Text(statusLine)
-                        .font(.caption).foregroundColor(.secondary)
+                        .font(.caption).foregroundColor(pal.muted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16).padding(.top, 10)
                 }
                 ScrollView {
                     TrackList(tracks: visibleTracks,
                               emptyText: searched ? "没有结果，换个关键词试试" : "输入关键词，五个源一起搜")
-                        .padding(.horizontal, 16).padding(.top, 8)
+                        .padding(.horizontal, 12).padding(.top, 8)
                 }
             }
+            .background(pal.bg)
             .navigationTitle("搜索")
+            .onAppear { consumeSeed() }
+            .onChange(of: seed) { _ in consumeSeed() }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private func consumeSeed() {
+        let kw = seed.trimmingCharacters(in: .whitespaces)
+        guard !kw.isEmpty else { return }
+        seed = ""
+        keyword = kw
+        Task { await search() }
     }
 
     private func filterChip(id: String, name: String) -> some View {
         Button { filter = id } label: {
             Text(name)
                 .font(.subheadline.weight(filter == id ? .bold : .regular))
-                .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(filter == id ? Color.rose : Color.secondary.opacity(0.14))
-                .foregroundColor(filter == id ? .white : .primary)
-                .cornerRadius(16)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .background(filter == id ? Color.rose : pal.surface)
+                .foregroundColor(filter == id ? .white : pal.text)
+                .overlay(Capsule().stroke(filter == id ? Color.rose : pal.border, lineWidth: 1))
+                .clipShape(Capsule())
         }
     }
 
@@ -280,17 +455,20 @@ struct SearchView: View {
     }
 }
 
-// MARK: - 歌单（网易云：我的歌单 + 每日推荐 + 红心歌单在歌单列表里）
+// MARK: - 歌单（网页版 playlist-grid 卡片：surface+边框+圆角14+封面满幅）
 
 struct LibraryView: View {
     @EnvironmentObject var auth: AuthStore
     @EnvironmentObject var app: AppState
+    @Environment(\.colorScheme) var scheme
     @State private var playlists: [PlaylistInfo] = []
     @State private var selected: PlaylistInfo?
     @State private var tracks: [Track] = []
     @State private var loadingTracks = false
     @State private var errorText: String?
     @State private var showLogin = false
+
+    private var pal: TXPalette { TXPalette.resolve(scheme) }
 
     var body: some View {
         NavigationView {
@@ -299,17 +477,16 @@ struct LibraryView: View {
                     if !auth.isLoggedIn {
                         VStack(spacing: 12) {
                             Image(systemName: "music.note.list")
-                                .font(.largeTitle).foregroundColor(.secondary)
-                            Text("还没登录网易云").font(.headline)
+                                .font(.largeTitle).foregroundColor(pal.muted)
+                            Text("还没登录网易云").font(.headline).foregroundColor(pal.text)
                             Text("扫码登录后同步你的歌单、红心和每日推荐。")
-                                .font(.subheadline).foregroundColor(.secondary)
-                            Button("扫码登录") { showLogin = true }
-                                .buttonStyle(.borderedProminent).tint(.rose)
+                                .font(.subheadline).foregroundColor(pal.muted)
+                            PillButton(title: "扫码登录", primary: true) { showLogin = true }
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 40)
                     } else {
                         if let err = errorText {
-                            Text(err).font(.subheadline).foregroundColor(.secondary)
+                            Text(err).font(.subheadline).foregroundColor(pal.muted)
                         }
                         if playlists.isEmpty, errorText == nil {
                             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 30)
@@ -319,21 +496,28 @@ struct LibraryView: View {
                             ForEach(playlists) { p in
                                 Button { Task { await open(p) } } label: {
                                     VStack(alignment: .leading, spacing: 6) {
-                                        CoverImage(url: p.cover, size: 150, corner: 14)
+                                        CoverImage(url: p.cover, size: 150, corner: 10)
                                             .frame(maxWidth: .infinity)
                                         Text((p.isLiked ? "♥ " : "") + p.name)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundColor(.primary).lineLimit(1)
+                                            .font(.subheadline)
+                                            .foregroundColor(pal.text).lineLimit(1)
                                         Text("\(p.trackCount) 首")
-                                            .font(.caption).foregroundColor(.secondary)
+                                            .font(.caption).foregroundColor(pal.muted)
                                     }
+                                    .padding(10)
+                                    .background(pal.surface)
+                                    .overlay(RoundedRectangle(cornerRadius: 14)
+                                                .stroke(selected?.id == p.id ? Color.rose : pal.border,
+                                                        lineWidth: 1))
+                                    .cornerRadius(14)
                                 }
                             }
                         }
                         if let selected = selected {
                             Divider()
                             HStack {
-                                Text(selected.name).font(.title3.weight(.bold)).lineLimit(1)
+                                Text(selected.name).font(.title3.weight(.bold))
+                                    .foregroundColor(pal.text).lineLimit(1)
                                 Spacer()
                                 if loadingTracks { ProgressView() }
                             }
@@ -344,6 +528,7 @@ struct LibraryView: View {
                 }
                 .padding(16)
             }
+            .background(pal.bg)
             .navigationTitle("歌单")
             .task(id: auth.profile?.userId) { await loadPlaylists() }
             .sheet(isPresented: $showLogin) {
@@ -383,7 +568,10 @@ struct DownloadsView: View {
     @EnvironmentObject var downloads: DownloadStore
     @EnvironmentObject var player: Player
     @EnvironmentObject var app: AppState
+    @Environment(\.colorScheme) var scheme
     @State private var showImporter = false
+
+    private var pal: TXPalette { TXPalette.resolve(scheme) }
 
     var body: some View {
         NavigationView {
@@ -392,83 +580,76 @@ struct DownloadsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("已下载 \(downloads.items.count) 首")
-                                .font(.headline)
+                                .font(.headline).foregroundColor(pal.text)
                             Text("共 \(sizeText(downloads.totalSize)) · 没网也能播，歌词也在")
-                                .font(.caption).foregroundColor(.secondary)
+                                .font(.caption).foregroundColor(pal.muted)
                         }
                         Spacer()
-                        Button {
-                            showImporter = true
-                        } label: {
-                            Label("导入本地音频", systemImage: "square.and.arrow.down")
-                                .font(.subheadline)
-                        }
-                        .buttonStyle(.bordered)
+                        PillButton(title: "导入本地音频") { showImporter = true }
                     }
 
                     if !downloads.progress.isEmpty {
                         ForEach(Array(downloads.progress.keys.sorted()), id: \.self) { id in
                             HStack(spacing: 10) {
-                                ProgressView(value: downloads.progress[id] ?? 0)
+                                ProgressView(value: downloads.progress[id] ?? 0).tint(.rose)
                                 Text("\(Int((downloads.progress[id] ?? 0) * 100))%")
-                                    .font(.caption).foregroundColor(.secondary)
+                                    .font(.caption).foregroundColor(pal.muted)
                             }
                         }
                     }
 
                     if downloads.items.isEmpty {
                         Text("还没有下载。搜索结果里长按一首歌，选「下载离线听」。")
-                            .font(.subheadline).foregroundColor(.secondary)
+                            .font(.subheadline).foregroundColor(pal.muted)
                             .padding(.vertical, 12)
                     } else {
                         LazyVStack(spacing: 2) {
                             ForEach(downloads.items) { item in
-                                HStack(spacing: 8) {
+                                HStack(spacing: 4) {
                                     TrackRow(track: item.track,
                                              list: downloads.items.map { $0.track })
                                     Button {
                                         downloads.delete(item)
                                         app.toast("已删除下载")
                                     } label: {
-                                        Image(systemName: "trash").foregroundColor(.secondary)
+                                        Image(systemName: "trash").foregroundColor(pal.muted)
                                     }
                                 }
-                                Divider().padding(.leading, 64)
                             }
                         }
                     }
 
                     Divider()
                     HStack {
-                        Text("本地文件").font(.title3.weight(.bold))
+                        Text("本地文件").font(.title3.weight(.bold)).foregroundColor(pal.text)
                         Spacer()
                         Button("刷新") { downloads.scanLocalFiles() }
-                            .font(.subheadline)
+                            .font(.subheadline).foregroundColor(.rose)
                     }
                     Text("导入的音频，或从「文件」App 放进听雪文件夹的音频，都会出现在这里。")
-                        .font(.caption).foregroundColor(.secondary)
+                        .font(.caption).foregroundColor(pal.muted)
                     if downloads.localTracks.isEmpty {
-                        Text("暂无本地文件").font(.subheadline).foregroundColor(.secondary)
+                        Text("暂无本地文件").font(.subheadline).foregroundColor(pal.muted)
                             .padding(.vertical, 8)
                     } else {
                         LazyVStack(spacing: 2) {
                             ForEach(downloads.localTracks) { track in
-                                HStack(spacing: 8) {
+                                HStack(spacing: 4) {
                                     TrackRow(track: track, list: downloads.localTracks)
                                     Button {
                                         downloads.deleteLocal(track)
                                         app.toast("已删除本地文件")
                                     } label: {
-                                        Image(systemName: "trash").foregroundColor(.secondary)
+                                        Image(systemName: "trash").foregroundColor(pal.muted)
                                     }
                                 }
-                                Divider().padding(.leading, 64)
                             }
                         }
                     }
                 }
                 .padding(16)
             }
+            .background(pal.bg)
             .navigationTitle("下载")
             .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio],
                           allowsMultipleSelection: true) { result in
@@ -497,62 +678,101 @@ struct DownloadsView: View {
     }
 }
 
-// MARK: - 我的（登录 / 主题 / 飘雪黑胶开关 / 来源说明）
+// MARK: - 我的（登录 / 主题 / 飘雪黑胶开关 / 网络自检 / 来源说明）
 
 struct MineView: View {
     @EnvironmentObject var auth: AuthStore
     @EnvironmentObject var app: AppState
+    @Environment(\.colorScheme) var scheme
     @State private var showLogin = false
     @State private var confirmLogout = false
+    @State private var selfTest: [(String, Bool, String)] = []
+    @State private var testing = false
+
+    private var pal: TXPalette { TXPalette.resolve(scheme) }
 
     var body: some View {
         NavigationView {
-            List {
-                Section("网易云账号") {
-                    if let profile = auth.profile {
-                        HStack(spacing: 12) {
-                            CoverImage(url: profile.avatarUrl, size: 48, corner: 24)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(profile.nickname).font(.headline)
-                                Text("红心 \(auth.likedIds.count) 首").font(.caption)
-                                    .foregroundColor(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    section("网易云账号") {
+                        if let profile = auth.profile {
+                            HStack(spacing: 12) {
+                                CoverImage(url: profile.avatarUrl, size: 48, corner: 24)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(profile.nickname).font(.headline).foregroundColor(pal.text)
+                                    Text("红心 \(auth.likedIds.count) 首").font(.caption)
+                                        .foregroundColor(pal.muted)
+                                }
+                                Spacer()
+                                PillButton(title: "退出登录") { confirmLogout = true }
+                            }
+                        } else {
+                            VStack(alignment: .leading, spacing: 10) {
+                                PillButton(title: "扫码登录网易云", primary: true) { showLogin = true }
+                                Text("登录后同步歌单、红心、每日推荐。凭证只存本机钥匙串。")
+                                    .font(.caption).foregroundColor(pal.muted)
                             }
                         }
-                        Button("退出登录", role: .destructive) { confirmLogout = true }
-                    } else {
-                        Button("扫码登录网易云") { showLogin = true }
-                        Text("登录后同步歌单、红心、每日推荐。凭证只存本机钥匙串。")
-                            .font(.caption).foregroundColor(.secondary)
                     }
-                }
-                Section("外观") {
-                    Picker("主题", selection: $app.theme) {
-                        ForEach(AppTheme.allCases, id: \.self) { t in
-                            Text(t.label).tag(t)
+                    section("外观") {
+                        Picker("主题", selection: $app.theme) {
+                            ForEach(AppTheme.allCases, id: \.self) { t in
+                                Text(t.label).tag(t)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        Toggle("飘雪", isOn: $app.snowOn).foregroundColor(pal.text)
+                        Toggle("黑胶唱片", isOn: $app.vinylOn).foregroundColor(pal.text)
+                    }
+                    section("网络") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("连不上时先自检：逐个实测各源接口。若全部失败，多半是系统没给听雪联网权限——到 iPhone「设置 → 蜂窝网络」里允许「听雪」使用无线局域网与蜂窝数据（巨魔安装的 App 常见默认关闭且不弹窗）。")
+                                .font(.caption).foregroundColor(pal.muted)
+                            HStack(spacing: 10) {
+                                PillButton(title: testing ? "自检中…" : "网络自检", primary: true) {
+                                    Task { await runSelfTest() }
+                                }
+                                PillButton(title: "打开系统设置") { openSettings() }
+                            }
+                            ForEach(Array(selfTest.enumerated()), id: \.offset) { _, row in
+                                HStack(alignment: .top, spacing: 8) {
+                                    Image(systemName: row.1 ? "checkmark.circle.fill" : "xmark.circle.fill")
+                                        .foregroundColor(row.1 ? .green : .rose)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(row.0).font(.subheadline).foregroundColor(pal.text)
+                                        Text(row.2).font(.caption).foregroundColor(pal.muted)
+                                    }
+                                }
+                            }
                         }
                     }
-                    Toggle("飘雪", isOn: $app.snowOn)
-                    Toggle("黑胶唱片", isOn: $app.vinylOn)
-                }
-                Section("音乐来源（实测 2026-12-20）") {
-                    sourceRow("网易云", "搜索/歌词/歌单通；VIP、无版权曲公开接口不可播")
-                    sourceRow("酷我", "搜索和播放通")
-                    sourceRow("B站", "视频音频通（带 Referer 播放）")
-                    sourceRow("酷狗", "搜索通；播放多被风控/付费拦截（err 30020）")
-                    sourceRow("QQ", "公开搜索接口受限；播放需 vkey，暂不可播")
-                    Text("只播公开可播内容，不解锁 VIP。下载的是公开流地址，离线听。")
-                        .font(.caption).foregroundColor(.secondary)
-                }
-                Section("关于") {
-                    HStack {
-                        Text("听雪")
-                        Spacer()
-                        Text("原生版 1.0").foregroundColor(.secondary)
+                    section("音乐来源（实测 2026-12-20）") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            sourceRow("网易云", "搜索/歌词/歌单通；VIP、无版权曲公开接口不可播")
+                            sourceRow("酷我", "搜索和播放通（https）")
+                            sourceRow("B站", "视频音频通（带 Referer 播放）")
+                            sourceRow("酷狗", "搜索通（接口只有 http，已做 ATS 放行）；播放多被风控/付费拦截（err 30020）")
+                            sourceRow("QQ", "公开搜索接口返回 HTTP 500；播放需 vkey，暂不可播")
+                            Text("只播公开可播内容，不解锁 VIP。下载的是公开流地址，离线听。")
+                                .font(.caption).foregroundColor(pal.muted)
+                        }
                     }
-                    Text("雪落的时候，歌声最清楚。")
-                        .font(.caption).foregroundColor(.secondary)
+                    section("关于") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("听雪").foregroundColor(pal.text)
+                                Spacer()
+                                Text("原生版 1.0").foregroundColor(pal.muted)
+                            }
+                            Text("雪落的时候，歌声最清楚。")
+                                .font(.caption).foregroundColor(pal.muted)
+                        }
+                    }
                 }
+                .padding(16)
             }
+            .background(pal.bg)
             .navigationTitle("我的")
             .sheet(isPresented: $showLogin) {
                 LoginView().environmentObject(auth).environmentObject(app)
@@ -566,10 +786,35 @@ struct MineView: View {
         .navigationViewStyle(.stack)
     }
 
+    private func section<Content: View>(_ title: String,
+                                        @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline).foregroundColor(pal.text)
+            content()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .background(pal.surface)
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(pal.border, lineWidth: 1))
+                .cornerRadius(14)
+        }
+    }
+
     private func sourceRow(_ name: String, _ desc: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(name).font(.body)
-            Text(desc).font(.caption).foregroundColor(.secondary)
+            Text(name).font(.body).foregroundColor(pal.text)
+            Text(desc).font(.caption).foregroundColor(pal.muted)
+        }
+    }
+
+    @MainActor private func runSelfTest() async {
+        testing = true
+        selfTest = await MusicAPI.networkSelfTest()
+        testing = false
+    }
+
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
         }
     }
 }

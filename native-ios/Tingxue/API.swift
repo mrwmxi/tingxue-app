@@ -1,13 +1,19 @@
 import Foundation
 
 // 多源公开接口（免登录搜索；只播公开可播内容，不解锁 VIP）
-// 逐源实测 2026-12-20（VM curl/python，与 Capacitor 版 src/api.js 同接口）：
-// - 网易云 cloudsearch / 歌词 / 扫码 unikey：200 通；外链 outer/url 对无版权曲跳 404 页（已做检测如实报错）
-// - 酷狗搜索：200 通；播放 getdata 返回 err_code 30020（风控/付费，如实报错标灰）
-// - 酷我搜索 + anti.s 播放地址：200 通（返回 https mp3）
-// - B站 search/all/v2（需 buvid3 cookie）+ view + playurl dash 音频：200 通，流需 Referer（AVURLAsset 设头）
-// - QQ 歌曲搜索：连接被远端断开（RemoteDisconnected），保留代码路径，失败只标该源；
-//   即便搜到，播放需 vkey，公开接口暂不可播，如实标注。
+// 逐源实测 2026-12-20（VM curl/python 同 iOS 请求头，与 Capacitor 版 src/api.js 同接口）：
+// - 网易云 cloudsearch / 歌词 / 扫码 unikey：https 200 通；封面 picUrl 是 http://p*.music.126.net，
+//   已统一升 https（实测 200）；外链 outer/url 对 VIP/无版权曲跳 404 页（预检如实报错）
+// - 酷狗搜索：只有 http 通，https 被远端直接断开（RemoteDisconnected 实测）——必须保留 http，
+//   靠 Info.plist ATS 全放行 + mobilecdn.kugou.com 例外域名；播放 getdata err_code 30020（风控/付费）
+// - 酷我搜索 + anti.s：http/https 都通，已改 https（返回 https mp3），少一处明文依赖
+// - B站 search/all/v2（需 buvid3 cookie）+ view + playurl dash 音频：https 200 通，
+//   流带 Referer（AVURLAsset 设头；实测无 Referer 也 206，带上更稳）
+// - QQ 歌曲搜索：接口返回 HTTP 500，保留代码路径，失败只标该源；播放需 vkey，暂不可播。
+// 真机「连不上网络」排查结论：ATS 本已全放行（Info.plist），接口本身在同等请求下全通；
+// 最常见真因是国行 iOS「无线局域网与蜂窝数据」权限对巨魔/侧载 App 默认关闭且不弹窗。
+// 代码侧对策：错误按 NSURLError 码翻译成人话并给出设置路径、「我的」页网络自检+打开系统设置、
+// 瞬时错误自动重试一次、HTTP 非 200 显形（不再装成空结果）。
 
 enum APIError: LocalizedError {
     case message(String)
@@ -37,8 +43,11 @@ final class HTTP {
 
     private let session: URLSession = {
         let cfg = URLSessionConfiguration.default
-        cfg.timeoutIntervalForRequest = 20
-        cfg.timeoutIntervalForResource = 60
+        cfg.timeoutIntervalForRequest = 15
+        cfg.timeoutIntervalForResource = 45
+        cfg.allowsCellularAccess = true       // 明确允许蜂窝（系统权限仍以设置为准）
+        cfg.waitsForConnectivity = false      // 没网/没权限时快速失败并给出指引，不干等
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         cfg.httpCookieAcceptPolicy = .never  // cookie 全手动管理，不让系统串话
         cfg.httpShouldSetCookies = false
         return URLSession(configuration: cfg)
@@ -67,11 +76,53 @@ final class HTTP {
             req.httpBody = body.data(using: .utf8)
             req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         }
-        let (data, resp) = try await session.data(for: req)
-        let http = resp as? HTTPURLResponse
-        var hdrs: [String: String] = [:]
-        http?.allHeaderFields.forEach { hdrs[String(describing: $0.key)] = String(describing: $0.value) }
-        return Response(status: http?.statusCode ?? 0, data: data, headers: hdrs, finalURL: resp.url)
+        // 瞬时网络错误（超时/断连/DNS 抖动）自动重试一次；权限类错误不重试、直接显形指引
+        var lastError: Error?
+        for attempt in 0..<2 {
+            do {
+                let (data, resp) = try await session.data(for: req)
+                let http = resp as? HTTPURLResponse
+                var hdrs: [String: String] = [:]
+                http?.allHeaderFields.forEach { hdrs[String(describing: $0.key)] = String(describing: $0.value) }
+                let status = http?.statusCode ?? 0
+                // 非 200 显形：QQ 搜索实测 HTTP 500，旧版装成空结果，用户只看到「连不上」
+                if status >= 400 {
+                    throw APIError.message("接口返回 HTTP \(status)（该源暂时不可用）")
+                }
+                return Response(status: status, data: data, headers: hdrs, finalURL: resp.url)
+            } catch let error as URLError {
+                lastError = error
+                let retryable: Set<URLError.Code> = [.timedOut, .networkConnectionLost,
+                                                     .cannotConnectToHost, .dnsLookupFailed]
+                if attempt == 0, retryable.contains(error.code) {
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                    continue
+                }
+                throw APIError.message(Self.describe(error))
+            }
+        }
+        throw APIError.message(lastError?.localizedDescription ?? "网络请求失败")
+    }
+
+    // NSURLError 翻译成人话：真机连不上时，用户能照着做，而不是看英文报错
+    static func describe(_ error: URLError) -> String {
+        switch error.code {
+        case .notConnectedToInternet, .dataNotAllowed:
+            return "连不上网络：请检查 Wi-Fi/蜂窝，并到 iPhone「设置 → 蜂窝网络」里允许「听雪」使用无线局域网与蜂窝数据（巨魔安装的 App 常见默认关闭且不弹窗）"
+        case .appTransportSecurityRequiresSecureConnection:
+            return "被系统 ATS 拦截了明文请求（\(error.code.rawValue)），请更新到最新版听雪"
+        case .timedOut:
+            return "网络超时，换个网络或稍后再试"
+        case .cannotFindHost, .dnsLookupFailed:
+            return "找不到服务器（DNS 失败），检查网络后重试"
+        case .secureConnectionFailed, .serverCertificateUntrusted,
+             .serverCertificateHasBadDate, .serverCertificateNotYetValid:
+            return "安全连接失败（证书问题 \(error.code.rawValue)），检查系统时间与网络"
+        case .cannotConnectToHost, .networkConnectionLost:
+            return "连接被断开（\(error.code.rawValue)），稍后重试"
+        default:
+            return "网络错误 \(error.code.rawValue)：\(error.localizedDescription)"
+        }
     }
 
     static func formEncode(_ s: String) -> String {
@@ -98,6 +149,15 @@ final class NeteaseSession {
     }
 }
 
+// 封面地址统一升 https：网易云 picUrl 是 http://p*.music.126.net（https 实测 200），
+// 酷狗 imgurl 也常是 http；升 https 后封面不再依赖 ATS 明文放行，AsyncImage 必达
+func secureCoverURL(_ raw: String) -> String {
+    var u = raw.trimmingCharacters(in: .whitespaces)
+    if u.hasPrefix("//") { u = "https:" + u }
+    if u.hasPrefix("http://") { u = "https://" + u.dropFirst("http://".count) }
+    return u
+}
+
 enum MusicAPI {
 
     // MARK: 搜索（逐源）
@@ -122,7 +182,7 @@ enum MusicAPI {
         return Track(
             id: "netease:\(sid)", source: "netease", sid: sid,
             title: jStr(s["name"]), artist: artists, album: jStr(album["name"]),
-            cover: jStr(album["picUrl"]),
+            cover: secureCoverURL(jStr(album["picUrl"])),
             duration: (jNum(s["dt"]) > 0 ? jNum(s["dt"]) : jNum(s["duration"])) / 1000,
             playable: fee != 1 && st != -100,
             reason: fee == 1 ? "VIP/付费歌曲，公开接口不可播" : (st == -100 ? "无版权/已下架" : ""))
@@ -132,14 +192,22 @@ enum MusicAPI {
         let url = HTTP.queryURL("https://music.163.com/api/cloudsearch/pc",
                                 [("s", kw), ("type", "1"), ("offset", "0"), ("limit", "30")])
         let r = try await HTTP.shared.request(url, headers: NeteaseSession.shared.headers)
+        let code = Int(jNum(r.json["code"]))
+        if code != 0, code != 200 {
+            throw APIError.message("网易云搜索被拦（code \(code)），稍后再试")
+        }
         return jArr(jDict(r.json["result"])["songs"]).map { neteaseTrack(jDict($0)) }
     }
 
     private static func searchKugou(_ kw: String) async throws -> [Track] {
+        // 注意：酷狗搜索 https 实测被远端断开，只有 http 通（ATS 已放行，见 Info.plist）
         let url = HTTP.queryURL("http://mobilecdn.kugou.com/api/v3/search/song",
                                 [("format", "json"), ("keyword", kw), ("page", "1"),
                                  ("pagesize", "30"), ("showtype", "1")])
         let r = try await HTTP.shared.request(url)
+        if Int(jNum(r.json["status"])) != 1 {
+            throw APIError.message("酷狗搜索失败（err \(jStr(r.json["errcode"])))")
+        }
         return jArr(jDict(r.json["data"])["info"]).map { item in
             let s = jDict(item)
             let hash = jStr(s["hash"])
@@ -147,14 +215,14 @@ enum MusicAPI {
                 id: "kugou:\(hash)", source: "kugou", sid: hash,
                 title: stripTags(jStr(s["songname"])), artist: jStr(s["singername"]),
                 album: jStr(s["album_name"]),
-                cover: jStr(s["imgurl"]).replacingOccurrences(of: "{size}", with: "400"),
+                cover: secureCoverURL(jStr(s["imgurl"]).replacingOccurrences(of: "{size}", with: "400")),
                 duration: jNum(s["duration"]), playable: true, reason: "",
                 albumId: jStr(s["album_id"]), albumAudioId: jStr(s["album_audio_id"]))
         }
     }
 
     private static func searchKuwo(_ kw: String) async throws -> [Track] {
-        let url = HTTP.queryURL("http://search.kuwo.cn/r.s",
+        let url = HTTP.queryURL("https://search.kuwo.cn/r.s",
                                 [("all", kw), ("ft", "music"), ("itemset", "web_2013"),
                                  ("client", "kt"), ("pn", "0"), ("rn", "30"),
                                  ("rformat", "json"), ("encoding", "utf8")])
@@ -171,7 +239,7 @@ enum MusicAPI {
                 id: "kuwo:\(rid)", source: "kuwo", sid: rid,
                 title: stripTags(jStr(s["SONGNAME"]).isEmpty ? jStr(s["NAME"]) : jStr(s["SONGNAME"])),
                 artist: jStr(s["ARTIST"]), album: jStr(s["ALBUM"]),
-                cover: picShort.isEmpty ? jStr(s["hts_MVPIC"])
+                cover: picShort.isEmpty ? secureCoverURL(jStr(s["hts_MVPIC"]))
                                         : "https://img1.kuwo.cn/star/albumcover/\(picShort)",
                 duration: jNum(s["DURATION"]), playable: true, reason: "")
         }
@@ -184,12 +252,14 @@ enum MusicAPI {
         let url = HTTP.queryURL("https://api.bilibili.com/x/web-interface/search/all/v2",
                                 [("keyword", kw), ("page", "1")])
         let r = try await HTTP.shared.request(url, headers: biliHeaders)
+        if Int(jNum(r.json["code"])) != 0 {
+            throw APIError.message("B站搜索被拦（\(jStr(r.json["message"])))")
+        }
         let groups = jArr(jDict(r.json["data"])["result"])
         let vids = groups.map { jDict($0) }.first(where: { jStr($0["result_type"]) == "video" })
         return jArr(vids?["data"]).map { item in
             let v = jDict(item)
-            var pic = jStr(v["pic"])
-            if pic.hasPrefix("//") { pic = "https:" + pic }
+            let pic = secureCoverURL(jStr(v["pic"]))
             let bvid = jStr(v["bvid"])
             return Track(
                 id: "bilibili:\(bvid)", source: "bilibili", sid: bvid,
@@ -249,7 +319,7 @@ enum MusicAPI {
             }
             return Playable(url: u, headers: ["Referer": "https://music.163.com/"])
         case "kuwo":
-            let url = HTTP.queryURL("http://antiserver.kuwo.cn/anti.s",
+            let url = HTTP.queryURL("https://antiserver.kuwo.cn/anti.s",
                                     [("type", "convert_url"), ("rid", track.sid),
                                      ("format", "mp3"), ("response", "url")])
             let r = try await HTTP.shared.request(url)
@@ -308,6 +378,28 @@ enum MusicAPI {
         return (jStr(jDict(r.json["yrc"])["lyric"]), jStr(jDict(r.json["lrc"])["lyric"]))
     }
 
+    // MARK: 网络自检（「我的」页：逐项实测 https 源 + 酷狗 http 源，定位连不上卡在哪）
+
+    static func networkSelfTest() async -> [(String, Bool, String)] {
+        var out: [(String, Bool, String)] = []
+        let probes: [(String, String, [String: String])] = [
+            ("网易云 https", "https://music.163.com/api/cloudsearch/pc?s=test&type=1&limit=1",
+             NeteaseSession.shared.headers),
+            ("酷狗 http（明文）", "http://mobilecdn.kugou.com/api/v3/search/song?format=json&keyword=test&page=1&pagesize=1&showtype=1", [:]),
+            ("酷我 https", "https://search.kuwo.cn/r.s?all=test&ft=music&itemset=web_2013&client=kt&pn=0&rn=1&rformat=json&encoding=utf8", [:]),
+            ("B站 https", "https://api.bilibili.com/x/web-interface/search/all/v2?keyword=test&page=1", biliHeaders),
+        ]
+        for (name, url, headers) in probes {
+            do {
+                let r = try await HTTP.shared.request(url, headers: headers)
+                out.append((name, true, "通（HTTP \(r.status)）"))
+            } catch {
+                out.append((name, false, error.localizedDescription))
+            }
+        }
+        return out
+    }
+
     // MARK: 网易云账号
 
     static func qrUnikey() async throws -> String {
@@ -348,7 +440,7 @@ enum MusicAPI {
         let uid = Int64(jNum(p["userId"]))
         guard uid != 0 else { return nil }
         return NeteaseProfile(userId: uid, nickname: jStr(p["nickname"]),
-                              avatarUrl: jStr(p["avatarUrl"]))
+                              avatarUrl: secureCoverURL(jStr(p["avatarUrl"])))
     }
 
     static func fetchProfile() async throws -> NeteaseProfile? {
@@ -364,7 +456,7 @@ enum MusicAPI {
         return jArr(r.json["playlist"]).map { item in
             let p = jDict(item)
             return PlaylistInfo(id: Int64(jNum(p["id"])), name: jStr(p["name"]),
-                                cover: jStr(p["coverImgUrl"]),
+                                cover: secureCoverURL(jStr(p["coverImgUrl"])),
                                 trackCount: Int(jNum(p["trackCount"])),
                                 isLiked: Int(jNum(p["specialType"])) == 5)
         }

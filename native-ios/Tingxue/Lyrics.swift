@@ -92,7 +92,7 @@ struct LyricsView: View {
             let idx = LyricsParser.currentIndex(lines: lines, time: currentTime)
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: 18) {
+                    LazyVStack(alignment: .center, spacing: 18) {
                         Color.clear.frame(height: 120)
                         ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
                             lineView(line, active: i == idx)
@@ -124,13 +124,15 @@ struct LyricsView: View {
             words.reduce(Text("")) { acc, w in
                 acc + Text(w.text).foregroundColor(currentTime >= w.t ? .rose : .secondary)
             }
-            .font(.title3.weight(.bold))
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .font(.system(size: 22, weight: .bold))
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, alignment: .center)
         } else {
             Text(line.text)
-                .font(active ? .title3.weight(.bold) : .body)
+                .font(active ? .system(size: 22, weight: .bold) : .system(size: 18))
                 .foregroundColor(active ? .primary : .secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, alignment: .center)
         }
     }
 }

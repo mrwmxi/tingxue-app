@@ -35,6 +35,7 @@ final class DownloadStore: ObservableObject {
     private lazy var session: URLSession = {
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForResource = 600
+        cfg.allowsCellularAccess = true
         return URLSession(configuration: cfg, delegate: DownloadDelegate(store: self),
                           delegateQueue: nil)
     }()

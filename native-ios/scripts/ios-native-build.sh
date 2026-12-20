@@ -39,6 +39,8 @@ PB=/usr/libexec/PlistBuddy
 $PB -c "Print :CFBundleDisplayName" "$APP/Info.plist"
 $PB -c "Print :CFBundleIdentifier" "$APP/Info.plist"
 $PB -c "Print :UIBackgroundModes" "$APP/Info.plist"
+echo "-- ATS checks (酷狗 http 源必须放行，缺了真机连不上) --"
+$PB -c "Print :NSAppTransportSecurity" "$APP/Info.plist"
 $PB -c "Print :MinimumOSVersion" "$APP/Info.plist" || true
 test -f "$APP/Tingxue"
 ls -lh "$APP/Tingxue"

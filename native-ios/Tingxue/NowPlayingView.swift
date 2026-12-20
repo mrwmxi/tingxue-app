@@ -1,16 +1,24 @@
 import SwiftUI
+import UIKit
+import CoreImage
 
-// 正在播放：黑胶（可关）+ 封面主导 + 逐字歌词 + 队列 + 红心 + 下载
+// 正在播放（与网页版同一套视觉）：封面取色流动背景 + 黑胶转动/唱针/呼吸光晕 +
+// 逐字歌词（网页版歌词页头：小封面+标题）+ 队列 + 红心 + 下载。单玫红强调，深浅双主题。
 struct NowPlayingView: View {
     @EnvironmentObject var player: Player
     @EnvironmentObject var app: AppState
     @EnvironmentObject var auth: AuthStore
     @EnvironmentObject var downloads: DownloadStore
     @Environment(\.dismiss) var dismiss
+    @Environment(\.colorScheme) var scheme
     @State private var showLyrics = false
     @State private var showQueue = false
     @State private var scrubbing = false
     @State private var scrubValue: Double = 0
+    @State private var tint: Color = .rose
+    @State private var flow = false
+
+    private var pal: TXPalette { TXPalette.resolve(scheme) }
 
     var body: some View {
         NavigationView {
@@ -19,6 +27,7 @@ struct NowPlayingView: View {
                 if let track = player.current {
                     VStack(spacing: 14) {
                         if showLyrics {
+                            lyricsHeader(track)
                             LyricsView(lines: player.lyrics, currentTime: player.currentTime) { t in
                                 player.seek(to: t)
                             }
@@ -26,10 +35,10 @@ struct NowPlayingView: View {
                         } else {
                             Spacer(minLength: 4)
                             if app.vinylOn {
-                                VinylView(track: track, playing: player.isPlaying)
+                                VinylView(track: track, playing: player.isPlaying, size: 280)  // 含唱针/光晕不超小屏宽
                             } else {
-                                CoverImage(url: track.cover, size: 300, corner: 22)
-                                    .shadow(radius: 18)
+                                CoverImage(url: track.cover, size: 300, corner: 18)
+                                    .shadow(color: tint.opacity(0.45), radius: 34)
                             }
                             Spacer(minLength: 4)
                         }
@@ -41,7 +50,7 @@ struct NowPlayingView: View {
                     .padding(.horizontal, 24)
                     .padding(.bottom, 18)
                 } else {
-                    Text("还没有在播的歌").foregroundColor(.secondary)
+                    Text("还没有在播的歌").foregroundColor(pal.muted)
                 }
             }
             .navigationTitle("正在播放")
@@ -66,38 +75,60 @@ struct NowPlayingView: View {
                     .environmentObject(downloads)
                     .environmentObject(app)
             }
+            .task(id: player.current?.id) { await loadTint() }
+            .onAppear { flow = true }
         }
         .navigationViewStyle(.stack)
     }
 
+    // 取色背景流动：封面放大模糊缓慢漂移 + 主色渐变罩，深浅主题各自压暗/提亮保文字可读
     private var background: some View {
-        Group {
-            if let cover = player.current?.cover, !cover.isEmpty, let url = URL(string: cover) {
+        ZStack {
+            pal.bg
+            if let cover = player.current?.cover, !cover.isEmpty,
+               let url = URL(string: secureCoverURL(cover)) {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .clipped()
-                            .blur(radius: 60)
-                            .overlay(Color.black.opacity(0.35))
-                    } else {
-                        Color(.systemBackground)
+                            .scaleEffect(flow ? 1.25 : 1.08)
+                            .offset(x: flow ? -18 : 18, y: flow ? 12 : -12)
+                            .blur(radius: 55)
+                            .animation(.easeInOut(duration: 14).repeatForever(autoreverses: true),
+                                       value: flow)
                     }
                 }
-            } else {
-                Color(.systemBackground)
             }
+            LinearGradient(colors: [tint.opacity(scheme == .dark ? 0.34 : 0.20),
+                                    pal.bg.opacity(scheme == .dark ? 0.72 : 0.82)],
+                           startPoint: .top, endPoint: .bottom)
         }
         .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.8), value: tint)
+    }
+
+    // 网页版歌词页头：84 封面 + 标题/歌手
+    private func lyricsHeader(_ track: Track) -> some View {
+        HStack(spacing: 16) {
+            CoverImage(url: track.cover, size: 84, corner: 14)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(track.title).font(.title3.weight(.bold))
+                    .foregroundColor(pal.text).lineLimit(1)
+                Text(track.artist).font(.subheadline)
+                    .foregroundColor(pal.muted).lineLimit(1)
+            }
+            Spacer()
+        }
+        .padding(.top, 8)
     }
 
     private func trackInfo(_ track: Track) -> some View {
         VStack(spacing: 4) {
-            Text(track.title).font(.title3.weight(.bold)).lineLimit(1)
+            Text(track.title).font(.title3.weight(.bold))
+                .foregroundColor(pal.text).lineLimit(1)
             Text("\(track.artist)\(track.album.isEmpty ? "" : " · \(track.album)")")
-                .font(.subheadline).foregroundColor(.secondary).lineLimit(1)
+                .font(.subheadline).foregroundColor(pal.muted).lineLimit(1)
             Text(track.sourceName + (downloads.isDownloaded(track) ? " · 已下载离线" : ""))
-                .font(.caption).foregroundColor(.rose)
+                .font(.caption).foregroundColor(Color.badge(track.source))
         }
         .frame(maxWidth: .infinity)
     }
@@ -123,7 +154,7 @@ struct NowPlayingView: View {
                 Spacer()
                 Text(fmtTime(player.duration))
             }
-            .font(.caption).foregroundColor(.secondary)
+            .font(.caption).foregroundColor(pal.muted)
         }
     }
 
@@ -134,28 +165,32 @@ struct NowPlayingView: View {
                 app.toast("播放模式：\(player.mode.label)")
             } label: {
                 Image(systemName: player.mode.icon).font(.title3)
-                    .foregroundColor(player.mode == .sequence ? .secondary : .rose)
+                    .foregroundColor(player.mode == .sequence ? pal.muted : .rose)
             }
             Button { player.prev() } label: {
-                Image(systemName: "backward.fill").font(.title)
+                Image(systemName: "backward.fill").font(.title).foregroundColor(pal.text)
             }
             Button { player.toggle() } label: {
-                if player.isLoading {
-                    ProgressView().frame(width: 66, height: 66)
-                } else {
-                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 66))
-                        .foregroundColor(.rose)
+                ZStack {
+                    Circle().fill(Color.rose)
+                        .shadow(color: Color.rose.opacity(0.45), radius: 16, y: 6)
+                    if player.isLoading {
+                        ProgressView().tint(.white)
+                    } else {
+                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 28)).foregroundColor(.white)
+                            .offset(x: player.isPlaying ? 0 : 3)
+                    }
                 }
+                .frame(width: 68, height: 68)
             }
             Button { player.next() } label: {
-                Image(systemName: "forward.fill").font(.title)
+                Image(systemName: "forward.fill").font(.title).foregroundColor(pal.text)
             }
             Button { showQueue = true } label: {
-                Image(systemName: "list.bullet").font(.title3).foregroundColor(.secondary)
+                Image(systemName: "list.bullet").font(.title3).foregroundColor(pal.muted)
             }
         }
-        .foregroundColor(.primary)
     }
 
     private func bottomBar(_ track: Track) -> some View {
@@ -173,7 +208,7 @@ struct NowPlayingView: View {
                 let liked = track.source == "netease" && auth.likedIds.contains(track.sid)
                 Image(systemName: liked ? "heart.fill" : "heart")
                     .font(.title3)
-                    .foregroundColor(liked ? .rose : .secondary)
+                    .foregroundColor(liked ? .rose : pal.muted)
             }
             Button {
                 if downloads.isDownloaded(track) {
@@ -194,69 +229,43 @@ struct NowPlayingView: View {
                 Image(systemName: downloads.isDownloaded(track)
                       ? "arrow.down.circle.fill" : "arrow.down.circle")
                     .font(.title3)
-                    .foregroundColor(downloads.isDownloaded(track) ? .rose : .secondary)
+                    .foregroundColor(downloads.isDownloaded(track) ? .rose : pal.muted)
             }
             Button {
                 showLyrics.toggle()
             } label: {
                 Image(systemName: "text.quote").font(.title3)
-                    .foregroundColor(showLyrics ? .rose : .secondary)
+                    .foregroundColor(showLyrics ? .rose : pal.muted)
             }
-            Text(player.mode.label).font(.caption).foregroundColor(.secondary)
-        }
-    }
-}
-
-// 黑胶唱片：封面在中心，播放时旋转，暂停停住
-struct VinylView: View {
-    var track: Track
-    var playing: Bool
-    @State private var baseAngle: Double = 0
-    @State private var spinStart: Date? = nil
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !playing)) { context in
-            let angle = currentAngle(at: context.date)
-            ZStack {
-                Circle()
-                    .fill(Color(red: 0.07, green: 0.06, blue: 0.08))
-                    .frame(width: 300, height: 300)
-                    .shadow(radius: 20)
-                ForEach([270, 240, 210], id: \.self) { d in
-                    Circle()
-                        .stroke(Color.white.opacity(0.07), lineWidth: 1)
-                        .frame(width: CGFloat(d), height: CGFloat(d))
-                }
-                CoverImage(url: track.cover, size: 176, corner: 88)
-                Circle()
-                    .fill(Color(.systemBackground))
-                    .frame(width: 22, height: 22)
-                Circle()
-                    .stroke(Color.rose, lineWidth: 2)
-                    .frame(width: 22, height: 22)
-            }
-            .rotationEffect(.degrees(angle))
-        }
-        .onChange(of: playing) { isPlaying in
-            if isPlaying {
-                spinStart = Date()
-            } else {
-                baseAngle = currentAngle(at: Date())
-                spinStart = nil
-            }
-        }
-        .onChange(of: track.id) { _ in
-            baseAngle = 0
-            spinStart = playing ? Date() : nil
-        }
-        .onAppear {
-            if playing { spinStart = Date() }
+            Text(player.mode.label).font(.caption).foregroundColor(pal.muted)
         }
     }
 
-    private func currentAngle(at date: Date) -> Double {
-        guard playing, let start = spinStart else { return baseAngle }
-        return baseAngle + date.timeIntervalSince(start) * 36  // 36°/s，10 秒一圈
+    // 封面主色（CIAreaAverage），失败回玫红
+    @MainActor private func loadTint() async {
+        guard let cover = player.current?.cover, !cover.isEmpty,
+              let url = URL(string: secureCoverURL(cover)),
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              let image = UIImage(data: data),
+              let ci = CIImage(image: image) else {
+            tint = .rose
+            return
+        }
+        let extent = ci.extent
+        guard let filter = CIFilter(name: "CIAreaAverage",
+                                    parameters: [kCIInputImageKey: ci,
+                                                 kCIInputExtentKey: CIVector(cgRect: extent)]),
+              let output = filter.outputImage else {
+            tint = .rose
+            return
+        }
+        var bitmap = [UInt8](repeating: 0, count: 4)
+        let context = CIContext(options: [.workingColorSpace: NSNull()])
+        context.render(output, toBitmap: &bitmap, rowBytes: 4,
+                       bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                       format: .RGBA8, colorSpace: nil)
+        tint = Color(red: Double(bitmap[0]) / 255, green: Double(bitmap[1]) / 255,
+                     blue: Double(bitmap[2]) / 255)
     }
 }
 
@@ -264,17 +273,19 @@ struct VinylView: View {
 struct QueueView: View {
     @EnvironmentObject var player: Player
     @Environment(\.dismiss) var dismiss
+    @Environment(\.colorScheme) var scheme
 
     var body: some View {
+        let pal = TXPalette.resolve(scheme)
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     if player.queue.isEmpty {
-                        Text("队列是空的").foregroundColor(.secondary)
+                        Text("队列是空的").foregroundColor(pal.muted)
                             .frame(maxWidth: .infinity).padding(.vertical, 30)
                     } else {
                         ForEach(Array(player.queue.enumerated()), id: \.offset) { i, track in
-                            HStack(spacing: 8) {
+                            HStack(spacing: 4) {
                                 if i == player.index {
                                     Image(systemName: player.isPlaying
                                           ? "speaker.wave.2.fill" : "pause.fill")
@@ -285,15 +296,15 @@ struct QueueView: View {
                                     player.removeAt(i)
                                 } label: {
                                     Image(systemName: "xmark.circle.fill")
-                                        .foregroundColor(.secondary)
+                                        .foregroundColor(pal.muted)
                                 }
                             }
-                            Divider().padding(.leading, 64)
                         }
                     }
                 }
-                .padding(16)
+                .padding(12)
             }
+            .background(pal.bg)
             .navigationTitle("播放队列（\(player.queue.count)）")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

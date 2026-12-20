@@ -91,27 +91,93 @@ enum AppTheme: String, CaseIterable {
 }
 
 struct Festival {
-    var title: String
-    var text: String
+    var title: String        // 主标题（当前阶段的主倒计时）
+    var text: String         // 副文案
+    var greeting: String     // 按北京时间时段的问候
+    var winterLine: String   // 冬至行：葡萄成熟时还有 X 天 / 今天冬至，葡萄成熟时 / 冬至已过…
+    var christmasLine: String // 圣诞行：距圣诞还有 X 天 / 今天平安夜 / 圣诞快乐…
 }
 
-// 2026 冬至 12/21、平安夜 12/24、圣诞 12/25（按当年日期通用）
+// 冬至日期逐年不同，不能写死 12/21：2026 年冬至为北京时间 12 月 22 日 04:50
+// （此前误写 12/21，用户 2026-12-20 纠正）。其余年份为常见日期，临近时以当年历法为准。
+private let winterSolsticeDay: [Int: Int] = [2024: 21, 2025: 21, 2026: 22, 2027: 22, 2028: 21]
+
+// 双节倒计时（北京时间 Asia/Shanghai 计算，与设备时区无关）：
+// 冬至前以「葡萄成熟时还有 X 天」为主标题；冬至当天「今天冬至，葡萄成熟时」；
+// 冬至之后切换圣诞倒计时为主；平安夜/圣诞当天各自文案；圣诞后回日常。
 func festivalBanner(now: Date = Date()) -> Festival {
-    let cal = Calendar.current
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
     let y = cal.component(.year, from: now)
-    let events: [(String, Int, Int, String)] = [
-        ("冬至", 12, 21, "冬至大如年，听首暖的"),
-        ("平安夜", 12, 24, "平安夜，愿你平安"),
-        ("圣诞节", 12, 25, "圣诞快乐，雪落有声"),
-    ]
-    let today = cal.startOfDay(for: now)
-    for (name, m, d, text) in events {
-        guard let date = cal.date(from: DateComponents(year: y, month: m, day: d)) else { continue }
-        let diff = cal.dateComponents([.day], from: today, to: cal.startOfDay(for: date)).day ?? -1
-        if diff == 0 { return Festival(title: "今天\(name)", text: text) }
-        if diff > 0 && diff <= 14 { return Festival(title: "距\(name)还有 \(diff) 天", text: text) }
+    let hour = cal.component(.hour, from: now)
+    let greeting: String
+    switch hour {
+    case 5..<9: greeting = "早上好"
+    case 9..<12: greeting = "上午好"
+    case 12..<14: greeting = "中午好"
+    case 14..<18: greeting = "下午好"
+    case 18..<23: greeting = "晚上好"
+    default: greeting = "夜里好，歌声最清楚"
     }
-    return Festival(title: "听雪", text: "雪落的时候，歌声最清楚")
+    let winterDay = winterSolsticeDay[y] ?? 21
+    func daysUntil(month: Int, day: Int) -> Int {
+        guard let date = cal.date(from: DateComponents(year: y, month: month, day: day)) else { return -999 }
+        return cal.dateComponents([.day], from: cal.startOfDay(for: now),
+                                  to: cal.startOfDay(for: date)).day ?? -999
+    }
+    let toWinter = daysUntil(month: 12, day: winterDay)
+    let toEve = daysUntil(month: 12, day: 24)
+    let toChristmas = daysUntil(month: 12, day: 25)
+
+    let winterLine: String
+    if toWinter > 0 {
+        winterLine = "葡萄成熟时还有 \(toWinter) 天 · 冬至 12 月 \(winterDay) 日"
+    } else if toWinter == 0 {
+        winterLine = "今天冬至，葡萄成熟时"
+    } else {
+        winterLine = "冬至已过，葡萄成熟时"
+    }
+    let christmasLine: String
+    if toChristmas > 1 {
+        christmasLine = "距圣诞还有 \(toChristmas) 天 · 12 月 25 日"
+    } else if toEve == 0 {
+        christmasLine = "今天平安夜，明天圣诞"
+    } else if toChristmas == 0 {
+        christmasLine = "今天圣诞节，圣诞快乐"
+    } else if toChristmas == 1 {
+        christmasLine = "明天圣诞节"
+    } else {
+        christmasLine = "圣诞已过，雪还在下"
+    }
+
+    // 主标题阶段：冬至前（含当天）冬至为主，之后圣诞为主
+    if toWinter > 0, toWinter <= 14 {
+        return Festival(title: "葡萄成熟时还有 \(toWinter) 天",
+                        text: "冬至大如年（12 月 \(winterDay) 日），听首暖的",
+                        greeting: greeting, winterLine: winterLine, christmasLine: christmasLine)
+    }
+    if toWinter == 0 {
+        return Festival(title: "今天冬至，葡萄成熟时",
+                        text: "冬至大如年，听首暖的",
+                        greeting: greeting, winterLine: winterLine, christmasLine: christmasLine)
+    }
+    if toWinter < 0, toEve > 0 {  // 冬至已过（同年）才切圣诞为主，年初不误报
+        return Festival(title: "距圣诞还有 \(toChristmas) 天",
+                        text: "冬至已过，圣诞在路上",
+                        greeting: greeting, winterLine: winterLine, christmasLine: christmasLine)
+    }
+    if toEve == 0 {
+        return Festival(title: "今天平安夜",
+                        text: "平安夜，愿你平安",
+                        greeting: greeting, winterLine: winterLine, christmasLine: christmasLine)
+    }
+    if toChristmas == 0 {
+        return Festival(title: "圣诞快乐",
+                        text: "雪落有声，歌声最清楚",
+                        greeting: greeting, winterLine: winterLine, christmasLine: christmasLine)
+    }
+    return Festival(title: "听雪", text: "雪落的时候，歌声最清楚",
+                    greeting: greeting, winterLine: winterLine, christmasLine: christmasLine)
 }
 
 // MARK: - 工具
@@ -132,5 +198,42 @@ func stripTags(_ s: String) -> String {
 }
 
 extension Color {
-    static let rose = Color(red: 0.91, green: 0.20, blue: 0.35)  // #e8325a 单玫红强调
+    static let rose = Color(red: 0.91, green: 0.20, blue: 0.35)  // #e8325a 单玫红强调（与网页版 --accent 一致）
+    init(hex: UInt) {
+        self.init(red: Double((hex >> 16) & 0xFF) / 255,
+                  green: Double((hex >> 8) & 0xFF) / 255,
+                  blue: Double(hex & 0xFF) / 255)
+    }
+    // 来源徽章色（与网页版 .badge.* 一致）
+    static func badge(_ source: String) -> Color {
+        switch source {
+        case "netease": return Color(hex: 0xFF5C7A)
+        case "kugou": return Color(hex: 0x4DA3FF)
+        case "kuwo": return Color(hex: 0xFFB84D)
+        case "bilibili": return Color(hex: 0xFB7299)
+        case "qq": return Color(hex: 0x31C27C)
+        default: return .rose
+        }
+    }
+}
+
+// 与网页版 style.css 完全一致的深浅色板：封面主导 + 单玫红强调
+struct TXPalette {
+    var bg: Color
+    var surface: Color
+    var surface2: Color
+    var text: Color
+    var muted: Color
+    var border: Color
+
+    static func resolve(_ scheme: ColorScheme) -> TXPalette {
+        if scheme == .dark {
+            return TXPalette(bg: Color(hex: 0x141017), surface: Color(hex: 0x1F1822),
+                             surface2: Color(hex: 0x2A2030), text: Color(hex: 0xF5F0F4),
+                             muted: Color(hex: 0xB8A8B5), border: Color(hex: 0x3A2C3D))
+        }
+        return TXPalette(bg: Color(hex: 0xFAF6F8), surface: Color(hex: 0xFFFFFF),
+                         surface2: Color(hex: 0xF3E9EE), text: Color(hex: 0x241A20),
+                         muted: Color(hex: 0x7D6A74), border: Color(hex: 0xEADBE2))
+    }
 }
