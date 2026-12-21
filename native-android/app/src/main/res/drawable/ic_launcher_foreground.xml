@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 听雪图标：白色雪花 + 玫红播放三角 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 雪花六臂 -->
+    <path
+        android:pathData="M54,18 L54,90 M22.8,36 L85.2,72 M85.2,36 L22.8,72"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round" />
+    <!-- 雪花枝杈 -->
+    <path
+        android:pathData="M44,26 L54,34 L64,26 M44,82 L54,74 L64,82 M30,41 L39,47 L37,57 M78,67 L69,61 L71,51 M78,41 L69,47 L71,57 M30,67 L39,61 L37,51"
+        android:strokeColor="#CFE8F5"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- 中心圆 + 玫红播放三角 -->
+    <path
+        android:pathData="M54,37 a17,17 0 1,0 0.01,0 Z"
+        android:fillColor="#17121A" />
+    <path
+        android:pathData="M47,44 L47,64 L65,54 Z"
+        android:fillColor="#E8325A" />
+</vector>

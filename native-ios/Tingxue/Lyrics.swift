@@ -28,11 +28,15 @@ enum LyricsParser {
         }
         for raw in lrc.components(separatedBy: "\n") {
             if let line = jsonHeaderLine(raw) { lines.append(line); continue }
-            if let m = match("^\\[(\\d+):(\\d+(?:\\.\\d+)?)\\](.*)$", raw) {
-                let text = m[3].trimmingCharacters(in: .whitespaces)
+            // 一行可带多个时间标签（副歌复用）：[00:10.00][01:20.00]歌词，每个标签一行
+            if let m = match("^((?:\\[\\d+:\\d+(?:\\.\\d+)?\\])+)\\s*(.*)$", raw) {
+                let text = m[2].trimmingCharacters(in: .whitespaces)
                 if !text.isEmpty {
-                    lines.append(LyricLine(t: (Double(m[1]) ?? 0) * 60 + (Double(m[2]) ?? 0),
-                                           text: text, words: nil))
+                    for tag in matches("\\[(\\d+):(\\d+(?:\\.\\d+)?)\\]", m[1]) {
+                        lines.append(LyricLine(t: (Double(tag[1]) ?? 0) * 60
+                                                   + (Double(tag[2]) ?? 0),
+                                               text: text, words: nil))
+                    }
                 }
             }
         }

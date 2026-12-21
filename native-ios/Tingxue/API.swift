@@ -381,7 +381,6 @@ enum MusicAPI {
     // MARK: 网络自检（「我的」页：逐项实测 https 源 + 酷狗 http 源，定位连不上卡在哪）
 
     static func networkSelfTest() async -> [(String, Bool, String)] {
-        var out: [(String, Bool, String)] = []
         let probes: [(String, String, [String: String])] = [
             ("网易云 https", "https://music.163.com/api/cloudsearch/pc?s=test&type=1&limit=1",
              NeteaseSession.shared.headers),
@@ -389,15 +388,24 @@ enum MusicAPI {
             ("酷我 https", "https://search.kuwo.cn/r.s?all=test&ft=music&itemset=web_2013&client=kt&pn=0&rn=1&rformat=json&encoding=utf8", [:]),
             ("B站 https", "https://api.bilibili.com/x/web-interface/search/all/v2?keyword=test&page=1", biliHeaders),
         ]
-        for (name, url, headers) in probes {
-            do {
-                let r = try await HTTP.shared.request(url, headers: headers)
-                out.append((name, true, "通（HTTP \(r.status)）"))
-            } catch {
-                out.append((name, false, error.localizedDescription))
+        // 四源并行测（串行时每源超时+重试最坏要等两分钟，用户以为卡死），结果按原顺序排
+        var slots: [(String, Bool, String)?] = Array(repeating: nil, count: probes.count)
+        await withTaskGroup(of: (Int, String, Bool, String).self) { group in
+            for (i, probe) in probes.enumerated() {
+                group.addTask {
+                    do {
+                        let r = try await HTTP.shared.request(probe.1, headers: probe.2)
+                        return (i, probe.0, true, "通（HTTP \(r.status)）")
+                    } catch {
+                        return (i, probe.0, false, error.localizedDescription)
+                    }
+                }
+            }
+            for await (i, name, ok, detail) in group {
+                slots[i] = (name, ok, detail)
             }
         }
-        return out
+        return slots.compactMap { $0 }
     }
 
     // MARK: 网易云账号

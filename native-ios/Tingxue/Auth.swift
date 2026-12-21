@@ -119,6 +119,7 @@ struct LoginView: View {
     @State private var loginURL: String = ""
     @State private var status: String = "正在生成二维码…"
     @State private var polling = false
+    @State private var generation = 0  // 轮询代次：刷新二维码后旧轮询立即作废，不与新轮询并发
 
     var body: some View {
         NavigationView {
@@ -159,15 +160,17 @@ struct LoginView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { polling = false; dismiss() }
+                    Button("关闭") { polling = false; generation += 1; dismiss() }
                 }
             }
             .task { await start() }
-            .onDisappear { polling = false }
+            .onDisappear { polling = false; generation += 1 }
         }
     }
 
     @MainActor private func start() async {
+        generation += 1
+        let gen = generation
         polling = false
         status = "正在生成二维码…"
         do {
@@ -175,11 +178,12 @@ struct LoginView: View {
             loginURL = "https://music.163.com/login?codekey=\(key)"
             qrImage = makeQRImage(loginURL)
             status = "请用网易云音乐 App 扫码"
+            guard gen == generation else { return }  // 生成期间又刷新了，旧的作废
             polling = true
             for _ in 0..<90 {
-                if !polling { return }
+                if !polling || gen != generation { return }
                 try await Task.sleep(nanoseconds: 2_000_000_000)
-                if !polling { return }
+                if !polling || gen != generation { return }
                 let r = try await MusicAPI.qrCheck(key: key)
                 switch r.code {
                 case 800:

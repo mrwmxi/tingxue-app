@@ -1,0 +1,12 @@
+*.iml
+.gradle/
+local.properties
+/build/
+/app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+# 签名密钥绝不入库（keystore 放在工程外 ../keystore/）
+*.jks
+*.keystore
+keystore.properties

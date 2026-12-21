@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  明文 HTTP 只放行实测必需的音乐源域名（2026-12-20 本地实测）：
+  - mobilecdn.kugou.com：酷狗搜索只有 HTTP，HTTPS 直接断开连接
+  - *.music.126.net：网易云外链播放 302 跳到 http://m7/m801.music.126.net 的 mp3
+  - *.kugou.com / *.kuwo.cn：酷狗 play_url、酷我个别流地址仍可能返回 HTTP，兜底放行
+  其余全部走 HTTPS（酷我搜索/取流、封面已切 HTTPS；B站/QQ 本就是 HTTPS）。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">kugou.com</domain>
+        <domain includeSubdomains="true">music.126.net</domain>
+        <domain includeSubdomains="true">kuwo.cn</domain>
+    </domain-config>
+</network-security-config>

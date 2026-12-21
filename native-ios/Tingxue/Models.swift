@@ -160,26 +160,48 @@ func festivalBanner(now: Date = Date()) -> Festival {
     let weekdayNames = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"]
     let wd = cal.component(.weekday, from: now)
     let dateLine = "\(cal.component(.month, from: now))月\(cal.component(.day, from: now))日 \(weekdayNames[max(0, min(6, wd - 1))])"
-    let winterPart: String
-    if toWinter > 0 { winterPart = "距冬至还有 \(toWinter) 天" }
-    else if toWinter == 0 { winterPart = "今天冬至" }
-    else { winterPart = "冬至已过" }
-    let christmasPart: String
-    if toChristmas > 1 { christmasPart = "距圣诞还有 \(toChristmas) 天" }
-    else if toChristmas == 1 { christmasPart = "明天圣诞" }
-    else if toChristmas == 0 { christmasPart = "今天圣诞" }
-    else { christmasPart = "圣诞已过" }
-    let countdownLine = "\(winterPart) · \(christmasPart)"
+    // 橙色倒计时行：只列还没到的节日（已过的冬至不再占行），当天写全节日文案。
+    // 2026 年核对：12/21 距冬至 1 天·距圣诞 4 天；12/22「今天冬至，葡萄成熟时」；
+    // 12/24「今天平安夜，明天圣诞」；12/25「今天圣诞节，圣诞快乐」。
+    // 离双节还远（冬至前 30 天以外，如年初）不显示几百天的倒计时，整行留空由首页隐藏。
+    var countdownParts: [String] = []
+    if toWinter > 0, toWinter <= 30 {
+        countdownParts.append("距冬至还有 \(toWinter) 天")
+    } else if toWinter == 0 {
+        countdownParts.append("今天冬至，葡萄成熟时")
+    }
+    if toEve == 0 {
+        countdownParts.append("今天平安夜，明天圣诞")
+    } else if toChristmas == 0 {
+        countdownParts.append("今天圣诞节，圣诞快乐")
+    } else if toChristmas > 1, toWinter <= 30 {
+        countdownParts.append("距圣诞还有 \(toChristmas) 天")
+    }
+    let countdownLine: String
+    if !countdownParts.isEmpty {
+        countdownLine = countdownParts.joined(separator: " · ")
+    } else if toChristmas < 0 {
+        countdownLine = "圣诞已过，雪还在下"  // 12/26–12/31
+    } else {
+        countdownLine = ""  // 双节还远，首页隐藏橙色行
+    }
     let grapeLine: String
-    if toWinter > 0 { grapeLine = "葡萄成熟时还有 \(toWinter) 天 · 冬至大如年，听首暖的" }
-    else if toWinter == 0 { grapeLine = "今天冬至，葡萄成熟时" }
-    else { grapeLine = "葡萄成熟时 · 雪落的时候，歌声最清楚" }
+    if toWinter > 0, toWinter <= 30 {
+        grapeLine = "葡萄成熟时还有 \(toWinter) 天 · 冬至大如年，听首暖的"
+    } else if toWinter == 0 {
+        grapeLine = "冬至大如年，听首暖的"  // 「今天冬至，葡萄成熟时」已在橙色行，不重复
+    } else {
+        grapeLine = "葡萄成熟时 · 雪落的时候，歌声最清楚"
+    }
     let christmasCardTitle: String
-    if toChristmas > 1 { christmasCardTitle = "圣诞歌单 · 还有 \(toChristmas) 天" }
-    else if toEve == 0 { christmasCardTitle = "圣诞歌单 · 平安夜" }
-    else if toChristmas == 1 { christmasCardTitle = "圣诞歌单 · 明天圣诞" }
+    if toEve == 0 { christmasCardTitle = "圣诞歌单 · 平安夜" }
     else if toChristmas == 0 { christmasCardTitle = "圣诞歌单 · 圣诞快乐" }
-    else { christmasCardTitle = "圣诞歌单 · 雪还在下" }
+    else if toChristmas == 1 { christmasCardTitle = "圣诞歌单 · 明天圣诞" }
+    else if toChristmas > 1, toWinter <= 30 {
+        christmasCardTitle = "圣诞歌单 · 还有 \(toChristmas) 天"
+    }
+    else if toChristmas < 0 { christmasCardTitle = "圣诞歌单 · 雪还在下" }
+    else { christmasCardTitle = "圣诞歌单" }  // 离圣诞还远，不报几百天
     func fest(_ title: String, _ text: String) -> Festival {
         Festival(title: title, text: text, greeting: greeting,
                  winterLine: winterLine, christmasLine: christmasLine,

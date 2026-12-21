@@ -317,7 +317,8 @@ struct QueueView: View {
                                           ? "speaker.wave.2.fill" : "pause.fill")
                                         .foregroundColor(.rose).font(.footnote)
                                 }
-                                TrackRow(track: track, list: player.queue)
+                                TrackRow(track: track, list: player.queue,
+                                         onTap: { player.jump(to: i) })
                                 Button {
                                     player.removeAt(i)
                                 } label: {

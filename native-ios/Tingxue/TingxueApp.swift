@@ -354,15 +354,40 @@ struct CoverImage: View {
     }
 }
 
-// 圆形头像（顶部中间/设置）：用户头像，无图时雪花默认图
+// 圆形头像（问候行右侧/顶部中间/设置）：登录后显示真实头像；
+// 未登录或头像加载失败时用粉底雪花标（不用单字占位，也不用封面占位的播放三角）
 struct AvatarImage: View {
+    @Environment(\.colorScheme) var scheme
     var url: String
     var size: CGFloat
 
     var body: some View {
-        CoverImage(url: url, size: size, corner: size / 2)
-            .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.10), radius: 8, y: 3)
+        Group {
+            if !url.isEmpty, let u = URL(string: secureCoverURL(url)) {
+                AsyncImage(url: u) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        snowflakeMark
+                    }
+                }
+            } else {
+                snowflakeMark
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.10), radius: 8, y: 3)
+    }
+
+    private var snowflakeMark: some View {
+        ZStack {
+            TXPalette.resolve(scheme).pinkSoft
+            Image(systemName: "snowflake")
+                .font(.system(size: size * 0.46, weight: .medium))
+                .foregroundColor(.rose)
+        }
     }
 }
 

@@ -157,7 +157,8 @@ final class Player: ObservableObject {
                 avPlayer.play()
                 isPlaying = true
                 isLoading = false
-                consecutiveFailures = 0
+                // 注意：不在这里清连败计数。流地址失效是异步 .failed，
+                // 提前清零会让整列不可播时无限循环跳歌；真正 readyToPlay 时才清（见 observeItem）。
                 updateNowPlaying()
             } catch {
                 guard token == playToken else { return }
@@ -186,6 +187,7 @@ final class Player: ObservableObject {
                         track: track,
                         message: "播放失败：\(track.title)（流地址失效或需登录/VIP）")
                 } else if item.status == .readyToPlay {
+                    self.consecutiveFailures = 0  // 真正能播了才清连败计数
                     if item.duration.seconds.isFinite, item.duration.seconds > 0 {
                         self.duration = item.duration.seconds
                     }
@@ -202,6 +204,12 @@ final class Player: ObservableObject {
         if queue.count > 1, consecutiveFailures < queue.count {
             index = (index + 1) % queue.count
             playCurrent()
+        } else {
+            // 整列都播不了（或只有一首）：停下并显形，不再空转
+            avPlayer.pause()
+            isPlaying = false
+            isLoading = false
+            updateNowPlaying()
         }
     }
 
@@ -230,6 +238,7 @@ final class Player: ObservableObject {
 
     func next(auto: Bool = false) {
         guard !queue.isEmpty else { return }
+        if !auto { consecutiveFailures = 0 }  // 手动切歌重新计连败
         if auto, mode == .repeatOne {
             seek(to: 0)
             avPlayer.play()
@@ -249,6 +258,7 @@ final class Player: ObservableObject {
 
     func prev() {
         guard !queue.isEmpty else { return }
+        consecutiveFailures = 0  // 手动切歌重新计连败
         if currentTime > 3 {
             seek(to: 0)
             return
@@ -292,6 +302,7 @@ final class Player: ObservableObject {
             index -= 1
         } else if i == index {
             index = min(index, queue.count - 1)
+            consecutiveFailures = 0
             playCurrent()
         }
     }

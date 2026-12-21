@@ -31,6 +31,7 @@ struct TrackRow: View {
     @Environment(\.colorScheme) var scheme
     var track: Track
     var list: [Track]
+    var onTap: (() -> Void)? = nil  // 队列页传入 jump，避免重建/过滤现有队列
 
     private var pal: TXPalette { TXPalette.resolve(scheme) }
     private var isCurrent: Bool { player.current?.id == track.id }
@@ -71,7 +72,9 @@ struct TrackRow: View {
         .opacity(track.playable || downloads.isDownloaded(track) ? 1 : 0.45)
         .contentShape(Rectangle())
         .onTapGesture {
-            if track.playable || downloads.isDownloaded(track) {
+            if let onTap = onTap {
+                onTap()
+            } else if track.playable || downloads.isDownloaded(track) {
                 player.play(track: track, in: list)
             } else {
                 app.toast(track.reason.isEmpty ? "不可播" : track.reason)
@@ -327,14 +330,29 @@ struct HomeView: View {
                     .font(.system(size: 36, weight: .heavy))
                     .foregroundColor(pal.text)
                     .lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 8)
+                // 问候行右侧小头像（照空间版）：登录后真实头像，未登录雪花标；
+                // 点按：已登录去设置，未登录打开扫码登录
+                Button {
+                    if auth.isLoggedIn { onOpenTab(.settings) } else { showLogin = true }
+                } label: {
+                    AvatarImage(url: auth.profile?.avatarUrl ?? "", size: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(auth.isLoggedIn
+                                    ? "\(auth.profile?.nickname ?? "已登录")的头像，去设置"
+                                    : "未登录，点按扫码登录")
             }
             Text("\(fest.dateLine) · \(auth.profile?.nickname ?? "还没登录")")
                 .font(.system(size: 15)).foregroundColor(pal.muted)
-            HStack(spacing: 7) {
-                Circle().fill(pal.orange).frame(width: 7, height: 7)
-                Text(fest.countdownLine)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(pal.orange)
+            if !fest.countdownLine.isEmpty {
+                HStack(spacing: 7) {
+                    Circle().fill(pal.orange).frame(width: 7, height: 7)
+                    Text(fest.countdownLine)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(pal.orange)
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
             }
             playingLine
             Text(fest.grapeLine)
@@ -1002,6 +1020,15 @@ struct SettingsView: View {
 
     private var pal: TXPalette { TXPalette.resolve(scheme) }
 
+    // 包内版本号：CFBundleShortVersionString（构建号），如 1.0.6（106）
+    private var appVersionText: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? ""
+        let build = info?["CFBundleVersion"] as? String ?? ""
+        if short.isEmpty { return build.isEmpty ? "未知" : build }
+        return build.isEmpty ? short : "\(short)（\(build)）"
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 18) {
@@ -1094,7 +1121,8 @@ struct SettingsView: View {
                         HStack {
                             Text("听雪").foregroundColor(pal.text)
                             Spacer()
-                            Text("原生版 1.0").foregroundColor(pal.muted)
+                            // 直接读包内版本（Info.plist ← MARKETING_VERSION），不再写死
+                            Text("原生版 \(appVersionText)").foregroundColor(pal.muted)
                         }
                         Text("雪落的时候，歌声最清楚。")
                             .font(.caption).foregroundColor(pal.muted)
@@ -1138,6 +1166,7 @@ struct SettingsView: View {
     }
 
     @MainActor private func runSelfTest() async {
+        guard !testing else { return }  // 防重复点按叠两轮自检
         testing = true
         selfTest = await MusicAPI.networkSelfTest()
         testing = false

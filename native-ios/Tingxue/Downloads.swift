@@ -192,16 +192,24 @@ final class DownloadStore: ObservableObject {
         var count = 0
         for url in urls {
             let accessing = url.startAccessingSecurityScopedResource()
-            defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-            var dest = Self.localURL.appendingPathComponent(url.lastPathComponent)
-            var n = 1
-            while FileManager.default.fileExists(atPath: dest.path) {
-                let base = url.deletingPathExtension().lastPathComponent
-                dest = Self.localURL.appendingPathComponent("\(base) (\(n)).\(url.pathExtension)")
-                n += 1
+            // 注意不能用 defer：循环里的 defer 到函数结束才执行，授权会一直攒着不释放
+            do {
+                var dest = Self.localURL.appendingPathComponent(url.lastPathComponent)
+                var n = 1
+                while FileManager.default.fileExists(atPath: dest.path) {
+                    let base = url.deletingPathExtension().lastPathComponent
+                    let ext = url.pathExtension
+                    dest = Self.localURL.appendingPathComponent(
+                        ext.isEmpty ? "\(base) (\(n))" : "\(base) (\(n)).\(ext)")
+                    n += 1
+                }
+                try FileManager.default.copyItem(at: url, to: dest)
+                count += 1
+            } catch {
+                if accessing { url.stopAccessingSecurityScopedResource() }
+                throw error
             }
-            try FileManager.default.copyItem(at: url, to: dest)
-            count += 1
+            if accessing { url.stopAccessingSecurityScopedResource() }
         }
         scanLocalFiles()
         return count
