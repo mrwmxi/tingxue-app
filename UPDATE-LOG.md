@@ -22,7 +22,7 @@
 ### 构建校验
 
 - Android：本地构建成功，`release/tingxue-native-1.0.6.apk`，13,579,226 字节，versionCode 106 / versionName 1.0.6，与此前版本同证书。
-- iOS：推送触发 GitHub Actions 云端构建，结果待补记（见下）。
+- iOS：推送（提交 `0ccb6ce7ac7dd2eb4b15fe2907b3e03c96cbf356`）触发 GitHub Actions 云端构建成功（run 50755142065，`ipa-output` 分支 status.json 的 sha 与本轮推送一致）；分片取回拼装为 `release/tingxue-native-1.0.6.ipa`（1,127,701 字节，sha256 `0a7feea529e5810229a42e9ec851f12f0777f7e52adc762d889218e7bea95f45`，与云端 `tingxue.ipa.sha256` 一致）；包内校验：显示名「听雪」、CFBundleShortVersionString 1.0.6、CFBundleVersion 106、UIBackgroundModes 含 audio、最低 iOS 15.0。
 
 ### 未验证项
 
