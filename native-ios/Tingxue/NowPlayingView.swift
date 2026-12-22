@@ -591,7 +591,7 @@ struct NowPlayingView: View {
                 UIColor.black.withAlphaComponent(0.45).setFill()
                 cg.fill(CGRect(origin: .zero, size: size))
                 let coverRect = CGRect(x: 140, y: 150, width: 800, height: 800)
-                let path = UIBezierPath(roundedRect: coverRect, cornerRadius: TX.radiusBadge8)
+                let path = UIBezierPath(roundedRect: coverRect, cornerRadius: TX.radiusCover)
                 cg.saveGState()
                 path.addClip()
                 coverImage.draw(in: coverRect)
