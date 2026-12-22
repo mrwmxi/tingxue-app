@@ -22,7 +22,7 @@
 ### 构建校验
 
 - Android：本地构建成功，`release/tingxue-native-1.0.8.apk` 13,862,250 字节，sha256 dc3c60ec09e82a6171c65f259943fb88ccd009b0a91dcf64204995f830c5d7e4，包名 com.tingxue.app，108/1.0.8，minSdk 26/targetSdk 34，apksigner 校验通过且证书与 1.0.7 一致（SHA-256 d944c42f…）可覆盖升级；包内无密钥与个人信息，可公开分发。
-- iOS：云端构建结果见下方补记。
+- iOS：推送主提交 4a97ca8 首轮云端构建失败（NowPlayingView.swift 引用不存在的 TX.radiusBadge8），修复为 TX.radiusCover 后提交 ca529c7，云端构建成功（run 50974803442）。IPA 未取回本地校验包内版本。
 
 ### 仍存在的差异 / 未验证项
 
