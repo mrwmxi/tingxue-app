@@ -2,7 +2,7 @@
 
 ## 1.0.12（2026-12-22）
 
-慕容报告安卓点歌词预览条闪退，堆栈 IndexOutOfBoundsException: Index -1（Compose Stack.pop / ComposerImpl.exitGroup / recompose）；另补充歌词拖动手感奇怪、加反馈联系方式、图标先设计预览待他批准。安卓优先、iOS 同步反馈入口与歌词拖动，双端升 1.0.12（Android versionCode 112 同证书可覆盖；iOS MARKETING_VERSION 1.0.12 / 112）。新图标未进包，1.0.12 仍用现有图标，3 案预览在 release/icon-designs-1.0.12.png 待慕容选。
+慕容报告安卓点歌词预览条闪退，堆栈 IndexOutOfBoundsException: Index -1（Compose Stack.pop / ComposerImpl.exitGroup / recompose）；另补充歌词拖动手感奇怪、加反馈联系方式、图标先设计预览待他批准。安卓优先、iOS 同步反馈入口与歌词拖动，双端升 1.0.12（Android versionCode 112 同证书可覆盖；iOS MARKETING_VERSION 1.0.12 / 112）。图标慕容选定音乐方案三（白底玫红播放圆盘压墨色音符、浅粉雪花点缀），双端已换新图标进包。
 
 ### 歌词条闪退修复（安卓）
 
@@ -19,18 +19,20 @@
 
 - 设置→关于新增「反馈联系慕容（酷安）」，点击打开 https://www.coolapk.com/u/33918763 。安卓关于页版本文案由写死 1.0.10 改 1.0.12。
 
-### 图标设计预览（未应用）
+### 图标换新（慕容选定音乐方案三）
 
-- 3 案：A 玫红大色块粗白雪花、B 墨底粗雪花大玫红播放圆、C 白底玫红雪花墨播放圆；粗线条、枝杈简化、中心播放键醒目，预览含大图圆角遮罩与 144/96/64 小尺寸。慕容批准后再应用双端。
+- 白底 + 浅粉色块/雪花点缀 + 墨色音符 + 玫红播放圆盘（白播放三角顶点圆点），粗线条小尺寸一眼识别。
+- 安卓：adaptive 前景矢量重绘（主体落安全区）+ 背景改白粉、各密度 mipmap 与 round 图标重生成、通知小图标换音符圆盘剪影。
+- iOS：AppIcon-1024 重生成，generate-icon.py 同步新几何（纯标准库 CI 现场生成）。
 
 ### 构建校验
 
-- Android：本地构建成功，release/tingxue-native-1.0.12.apk 13,877,810 字节，sha256 7cfe0f66bfa3784ac02792ec84d201cd134d156ba46eb9e01ef8b951c3ffa42e，112/1.0.12，同证书可覆盖；包内无密钥与个人信息，可公开分发。
-- iOS：本地无 Xcode 未编译，推送后云端构建结果待补记；IPA 未取回本地校验。
+- Android：本地构建成功，release/tingxue-native-1.0.12.apk 13,832,266 字节，sha256 e0146807a35a8621414d2f6db6540dc85054048986d1c1f6de44345886f8be2f（含新图标重打），112/1.0.12，同证书可覆盖；包内无密钥与个人信息，可公开分发。
+- iOS：本地无 Xcode 未编译；首推提交 492e841 云端构建 run 50995875801 成功（status.json sha 一致），换图标后重推再验；IPA 未取回本地校验。mipmap/AppIcon PNG 为二进制未入库，仓库重建靠 adaptive 前景矢量 + generate-icon.py。
 
 ### 未验证项
 
-- 双端真机未验：点歌词条/展开/返回是否还闪退、歌词拖动手感、反馈入口跳转、图标预览观感待慕容选。
+- 双端真机未验：点歌词条/展开/返回是否还闪退、歌词拖动手感、反馈入口跳转、新图标桌面观感。
 
 ## 1.0.11（2026-12-22）
 
