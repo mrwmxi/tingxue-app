@@ -196,6 +196,21 @@ private enum class Tab(val label: String) {
     HOME("首页"), SEARCH("搜索"), PLAYLISTS("歌单"), FAVORITES("收藏"), SETTINGS("设置")
 }
 
+/**
+ * 主页面（首页/搜索/歌单/收藏/设置）大标题顶部留白（1.0.11）：
+ * 状态栏 inset 之外再留 20dp（空间版主列 pt-4 + 页头 pt-1）。
+ * 此前写成 Spacer(Modifier.height(24.dp).statusBarsPadding())，
+ * height 在外层把总高钉死 24dp、inset 被吞，沉浸式后大标题
+ * 直接贴到状态栏（真机截图「冬至安康」与时间同排）；顺序
+ * 反过来才是 inset + 20dp。底部迷你条/Tab 已是
+ * navigationBarsPadding + 8dp（空间版 pb-safe + mb-2），
+ * 内容预留 144/72dp + navBottom 与条高对齐，不贴手势条。
+ */
+@Composable
+private fun TopSafeSpacer() {
+    Spacer(Modifier.statusBarsPadding().height(20.dp))
+}
+
 /** 通用曲目集合页（每日推荐 / 私人 FM / 心动模式 / 听歌排行 / 查看全部）。 */
 private data class CollectionState(
     val title: String,
@@ -1841,7 +1856,7 @@ private fun HomeScreen(
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Column(Modifier.padding(horizontal = 20.dp)) {
-            Spacer(Modifier.height(24.dp).statusBarsPadding())
+            TopSafeSpacer()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SnowflakeMark(Modifier.size(Tx.iconBar))
                 Spacer(Modifier.width(10.dp))
@@ -2573,7 +2588,7 @@ private fun SearchScreen(
 ) {
     var showSuggest by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Spacer(Modifier.height(24.dp).statusBarsPadding())
+        TopSafeSpacer()
         PageHeader("搜索", "", profile?.avatar ?: "", onAvatar)
         Spacer(Modifier.height(16.dp))
         Column(Modifier.padding(horizontal = 20.dp)) {
@@ -2923,7 +2938,7 @@ private fun PlaylistsScreen(
             it.creator.contains(q.trim(), ignoreCase = true)
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Spacer(Modifier.height(24.dp).statusBarsPadding())
+        TopSafeSpacer()
         PageHeader("我的歌单", "", profile?.avatar ?: "", onAvatar)
         Column(Modifier.padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(16.dp))
@@ -3319,7 +3334,7 @@ private fun FavoritesScreen(
 ) {
     val liked = playlists.firstOrNull { it.isLiked }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Spacer(Modifier.height(24.dp).statusBarsPadding())
+        TopSafeSpacer()
         PageHeader(
             collectionTitle(profile),
             // 显式两行自然断行（1.0.10）：此前一整句在雪花标前硬折，
@@ -3644,7 +3659,7 @@ private fun SettingsScreen(
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Spacer(Modifier.height(24.dp).statusBarsPadding())
+        TopSafeSpacer()
         PageHeader("设置", "", profile?.avatar ?: "", {})
         Column(Modifier.padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(20.dp))

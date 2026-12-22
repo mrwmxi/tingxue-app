@@ -1,5 +1,34 @@
 # 听雪 · 更新日志
 
+## 1.0.11（2026-12-22）
+
+慕容装 1.0.10 发截图：首页标题行贴状态栏太靠上（四个主页面都要改）；播放页歌词条太突兀太奇怪；系统媒体控件（桌面通知卡/控制中心）上一首下一首没反应。本轮安卓优先、iOS 同步，双端升 1.0.11（Android versionCode 111 同证书可覆盖；iOS MARKETING_VERSION 1.0.11 / 111）。
+
+### 顶部留白（双端）
+
+- 安卓根因：五页 Spacer 修饰符顺序写反，height(24.dp).statusBarsPadding() 把总高钉死、状态栏 inset 被吞，标题与状态栏同排。抽 TopSafeSpacer，首页/搜索/歌单/收藏/设置统一状态栏 inset + 20dp（空间源码 pt-4 + pt-1）。底部迷你条/Tab 为 navigationBarsPadding + 8dp，检查无误未改。
+- iOS：15 个主页容器页顶距改 TX.pageTopPadding=20（安全区外）；底部迷你条/Tab 8pt 叠在 home indicator 安全区上，与空间版 pb-safe + mb-2 一致。
+
+### 歌词预览条重做（双端，照空间源码 lyricPreview/renderWords）
+
+- 去白底实条与硬白块：安卓半透明玻璃（浅白 .30 / 深白 .06）+ 极淡描边无投影；iOS ultraThinMaterial 真毛玻璃 + 渐变染色 + 高光描边。
+- 逐字高亮只变文字色（唱完 accent / 正在唱 / 未唱 38%），无底色块；当前行可两行不硬截英文，翻译/下一行省略，展开入口独立柔色块不挤行尾。
+
+### 系统媒体控件上下首没反应（双端各查根因）
+
+- 安卓：QueuePlayer 只覆写 getAvailableCommands 宣称支持上下曲，未覆写 isCommandAvailable，ForwardingPlayer 转发给单曲 timeline 的 ExoPlayer，系统控件走标准命令被判不可用（App 内自定义 SessionCommand 绕过了检查故只有外部坏）。isCommandAvailable 对齐、标准命令 play/pause/seekTo/seekBack/seekForward/stop/seekToNext/seekToPrevious 全部转发服务统一入口，onConnect 放行标准命令、自定义命令只给自家 App，onMediaButtonEvent 接管耳机/蓝牙/系统媒体键。
+- iOS：skipForward/skipBackward（±10 秒）顶替锁屏上下首位置，删除并禁用；六个远程命令显式启用；重启恢复队列即发 NowPlaying、切歌即同步锁屏、倍速真实值。
+
+### 构建校验
+
+- Android：本地构建成功，release/tingxue-native-1.0.11.apk 13,875,446 字节，sha256 6fa7ea314d271d8c66d85375d5209123f9726785199adfe8adbfa08a942ae4ed，111/1.0.11，apksigner v2 通过、证书与 1.0.10 一致可覆盖；包内无密钥与个人信息，可公开分发。
+- iOS：本地无 Xcode 未编译，括号平衡/引用一致性自查；云端构建结果待推送后补记。
+
+### 未验证项
+
+- 双端真机未验：五页顶部留白观感、歌词条浅/深色融合与逐字节奏、系统媒体卡/控制中心/锁屏/耳机键上下首·暂停·拖动实际响应、底部手势条间距、iOS 毛玻璃与上滑展开手势。
+- 其余功能未验证项同 1.0.10。
+
 ## 1.0.10（2026-12-22）
 
 慕容装 1.0.9 发两张截图：收藏页「这是一个很明显的错误」（标题副标题与右上角雪花标重叠、副标题截断孤行、入口卡不等高、「我喜欢…」截断、「登录后同步红心」尾字孤行）；播放页上下状态栏没沉浸式（白条）、点暂停没反应、播放器跟布局格格不入。本轮安卓优先、iOS 同步，双端升 1.0.10（Android versionCode 110 同证书可覆盖；iOS MARKETING_VERSION 1.0.10 / 110）。

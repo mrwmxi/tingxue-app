@@ -3,7 +3,7 @@ import UIKit
 
 // 播放页对齐 App.tsx FullPlayer（移动端数值）：氛围底封面 blur+veil 渐变、
 // 顶栏 px12、内容 px24、黑胶 min(80vw,342) 在剩余高度里居中、
-// 标题块 min(88vw,360) pt12、歌词条 mt12 圆角20、控制 deck px24：
+// 标题块 min(88vw,360) pt12、歌词预览条 mt12 圆角22 毛玻璃、控制 deck px24：
 // seek 轨道4 thumb15、控制键居中簇（44/48/64/48/44 gap4）、
 // 次级行 icon20+label11 gap3。背景与全 App 同 bg 融为一体。
 
@@ -150,9 +150,9 @@ struct NowPlayingView: View {
 
     private func mainPage(_ track: Track, height: CGFloat) -> some View {
         // 黑胶 min(80vw,342)，且不超过剩余高度（源码 100cqh）：顶栏60+
-        // 标题块约124+deck约150+间距，预留 356，矮屏自动缩小不重叠
+        // 标题块约130+deck约150+间距，预留 362，矮屏自动缩小不重叠
         let coverSize = min(min(UIScreen.main.bounds.width * 0.8, 342),
-                            max(200, height - 356))
+                            max(200, height - 362))
         let titleWidth = min(UIScreen.main.bounds.width * 0.88, 360)
         return VStack(spacing: 0) {
             topBar(title: "正在播放")
@@ -267,6 +267,12 @@ struct NowPlayingView: View {
         }
     }
 
+    // 歌词预览条（1.0.11 重做）：真毛玻璃（ultraThinMaterial 模糊氛围底）
+    // + playerGlass 渐变染色与顶部高光描边，与背景融合而非平涂色块；
+    // 当前行逐字只变文字色（已唱 accent / 正在唱 accentStrong /
+    // 未唱 text 38%，照空间版 renderWords），不加任何底色块；
+    // 翻译行 dim 中字重、下一行 faint，展开入口是固定宽的柔底胶囊，
+    // 文本列优先占宽、单行尾部省略。整条可点，上滑也可展开。
     private func lyricPreview(_ track: Track) -> some View {
         let idx = LyricsParser.currentIndex(lines: player.lyrics,
                                             time: player.currentTime)
@@ -275,54 +281,105 @@ struct NowPlayingView: View {
         let next = idx + 1 < player.lyrics.count ? player.lyrics[idx + 1] : nil
         return Button { showLyrics = true } label: {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    if track.isLocal {
-                        previewLine("本地音乐没有在线歌词", dim: true)
-                        previewSub("点开看看歌词页")
-                    } else if player.lyricsLoading {
-                        previewLine("歌词加载中…", dim: true)
-                        previewSub(" ")
-                    } else if player.lyricsError != nil {
-                        previewLine("歌词拉取失败", dim: true)
-                        previewSub("点开重试")
-                    } else if player.lyrics.isEmpty {
-                        previewLine("这首歌没有歌词", dim: true)
-                        previewSub("没有词，也一样好听")
-                    } else if LyricsParser.isInstrumental(player.lyrics) {
-                        previewLine("纯音乐，请欣赏", dim: true)
-                        previewSub("没有词，也一样好听")
-                    } else if let current = current {
-                        previewLine(current.text, dim: false)
-                        if showTrans, let trans = current.trans, !trans.isEmpty {
-                            previewSub(trans)
-                        } else {
-                            previewSub(next?.text ?? " ")
-                        }
-                    } else {
-                        previewLine("前奏中…", dim: false)
-                        previewSub(player.lyrics.first?.text ?? " ")
-                    }
-                }
-                Spacer(minLength: 0)
-                VStack(spacing: 2) {
+                previewContent(track, current: current, next: next)
+                    .id(current.map { "line-\($0.t)" } ?? "state")
+                    .transition(.opacity)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
+                VStack(spacing: 1) {
                     Image(systemName: "chevron.up")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: 13, weight: .bold))
                     Text("歌词")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                 }
                 .foregroundColor(pal.accent)
+                .frame(width: 40, height: 42)
+                .background(pal.accentSoft)
+                .clipShape(Capsule())
+                .layoutPriority(2)
             }
-            .padding(.horizontal, 16).padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-            .background(pal.playerGlass)
-            .overlay(RoundedRectangle(cornerRadius: 20)
-                .stroke(pal.playerGlassBorder, lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 20))
-            .shadow(color: pal.cardShadow, radius: 3, y: 1)
-            .contentShape(RoundedRectangle(cornerRadius: 20))
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 66, alignment: .leading)
+            .background(LinearGradient(
+                colors: [pal.playerGlass, pal.playerGlass.opacity(0.45)],
+                startPoint: .top, endPoint: .bottom))
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .overlay(RoundedRectangle(cornerRadius: 22)
+                .stroke(LinearGradient(
+                    colors: [Color.white.opacity(scheme == .dark ? 0.14 : 0.55),
+                             pal.playerGlassBorder],
+                    startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: Color.black.opacity(scheme == .dark ? 0.30 : 0.10),
+                    radius: 18, y: 8)
+            .contentShape(RoundedRectangle(cornerRadius: 22))
+            .animation(.easeInOut(duration: 0.32), value: idx)
         }
         .buttonStyle(TXPressStyle())
+        .simultaneousGesture(DragGesture(minimumDistance: 24)
+            .onEnded { value in
+                if value.translation.height < -40 { showLyrics = true }
+            })
         .accessibilityLabel("打开歌词")
+        .accessibilityHint("点按或上滑打开完整歌词")
+    }
+
+    @ViewBuilder
+    private func previewContent(_ track: Track, current: LyricLine?,
+                                next: LyricLine?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if track.isLocal {
+                previewLine("本地音乐没有在线歌词", dim: true)
+                previewSub("点开看看歌词页", emphasized: false)
+            } else if player.lyricsLoading {
+                // 骨架条照空间版 loading 态，不用文字占位
+                Capsule().fill(pal.fill)
+                    .frame(width: 176, height: 16)
+                    .padding(.vertical, 2)
+                Capsule().fill(pal.fill)
+                    .frame(width: 104, height: 12)
+                    .padding(.vertical, 2)
+            } else if player.lyricsError != nil {
+                previewLine("歌词拉取失败", dim: true)
+                previewSub("点开重试", emphasized: false)
+            } else if player.lyrics.isEmpty {
+                previewLine("这首歌没有歌词", dim: true)
+                previewSub("没有词，也一样好听", emphasized: false)
+            } else if LyricsParser.isInstrumental(player.lyrics) {
+                previewLine("纯音乐，请欣赏", dim: true)
+                previewSub("没有词，也一样好听", emphasized: false)
+            } else if let current = current {
+                previewWords(current)
+                    .font(.system(size: 17, weight: .bold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .minimumScaleFactor(0.88)
+                if showTrans, let trans = current.trans, !trans.isEmpty {
+                    previewSub(trans, emphasized: true)
+                } else {
+                    previewSub(next?.text ?? " ", emphasized: false)
+                }
+            } else {
+                previewLine("前奏中…", dim: false)
+                previewSub(player.lyrics.first?.text ?? " ", emphasized: false)
+            }
+        }
+    }
+
+    /// 当前行逐字文字色：已唱 accent、正在唱 accentStrong、
+    /// 未唱压到 text 38%（空间版 opacity .35 量级），无底色高亮。
+    private func previewWords(_ line: LyricLine) -> Text {
+        guard let words = line.words, !words.isEmpty else {
+            return Text(line.text).foregroundColor(pal.text)
+        }
+        return words.reduce(Text("")) { acc, w in
+            let color: Color = player.currentTime >= w.t + w.d
+                ? pal.accent
+                : player.currentTime >= w.t
+                    ? pal.accentStrong
+                    : pal.text.opacity(0.38)
+            return acc + Text(w.text).foregroundColor(color)
+        }
     }
 
     private func previewLine(_ text: String, dim: Bool) -> some View {
@@ -330,12 +387,17 @@ struct NowPlayingView: View {
             .font(.system(size: dim ? 16 : 17, weight: dim ? .semibold : .bold))
             .foregroundColor(dim ? pal.dim : pal.text)
             .lineLimit(1)
+            .truncationMode(.tail)
+            .minimumScaleFactor(0.88)
     }
 
-    private func previewSub(_ text: String) -> some View {
+    private func previewSub(_ text: String, emphasized: Bool) -> some View {
         Text(text)
-            .font(.system(size: 13)).foregroundColor(pal.dim)
+            .font(.system(size: 13, weight: emphasized ? .medium : .regular))
+            .foregroundColor(emphasized ? pal.dim : pal.faint)
             .lineLimit(1)
+            .truncationMode(.tail)
+            .minimumScaleFactor(0.9)
     }
 
     // MARK: seek

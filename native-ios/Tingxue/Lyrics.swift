@@ -214,9 +214,15 @@ struct LyricsView: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(pal.dim)
             } else if let words = line.words, active {
+                // 逐字只变文字色（照空间版 renderWords）：已唱 accent、
+                // 正在唱 accentStrong、未唱 text 38%，不加底色块
                 words.reduce(Text("")) { acc, w in
-                    acc + Text(w.text)
-                        .foregroundColor(currentTime >= w.t ? pal.accent : pal.text)
+                    let color: Color = currentTime >= w.t + w.d
+                        ? pal.accent
+                        : currentTime >= w.t
+                            ? pal.accentStrong
+                            : pal.text.opacity(0.38)
+                    return acc + Text(w.text).foregroundColor(color)
                 }
                 .font(.system(size: 21, weight: .heavy))
             } else {

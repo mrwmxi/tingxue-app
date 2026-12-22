@@ -97,7 +97,7 @@ import java.io.File
  * 全屏播放页（1.0.10 按空间版 App.tsx 播放页数值重排，与全 App 同一套
  * 令牌/玻璃面）：顶栏 px-3 玻璃钮 +「正在播放」；封面 min(80vw,342)
  * 在剩余空间居中，标题块 pt-3 歌名 22 extrabold 单行、歌手 15 + 专辑；
- * 歌词预览玻璃卡 r20 px-4 py-2.5 当前行 17 bold/下一行 13；
+ * 歌词预览条 r20 半透明融合底（1.0.11）当前行 17 bold 最多两行/翻译 13、逐字只变字色；
  * 控制台 px-6：细进度条（轨 5、白钮 16 玫红描边，照空间版 seek-lg）、
  * 时间 12（右为剩余时长）、控制组居中紧凑（模式/队列 44、上下首 48、
  * 播放 64 渐变）、底部动作等分（图标 20 + 标签 11）。
@@ -381,46 +381,100 @@ fun PlayerScreen(
                             )
                         }
                     }
-                    // 歌词预览玻璃卡 r20 mt-3 px-4 py-2.5
+                    // 歌词预览条（1.0.11 照空间版 lyricPreview 重做）：
+                    // 与氛围背景融合的半透明玻璃（浅色白 .30 / 深色
+                    // 白 .06、极淡描边、无投影无实白底——此前
+                    // playerGlass 白 .52 + shadow 在真机上显成突兀
+                    // 白条、文字后露硬白块）；当前行逐字只变文字
+                    // 颜色（唱完 accent / 正在唱 accent 压透 / 未唱
+                    // 压暗，照空间版 renderWords，span 不加任何
+                    // 背景）；当前行最多两行换行、英文不再行尾硬
+                    // 截，翻译/下一行一行省略，列高固定 66dp 切行
+                    // 不跳高；展开入口独立 48dp 柔色块，与歌词列
+                    // 留 14dp，不再挤在行尾。
                     Row(
                         Modifier.fillMaxWidth().padding(top = 12.dp)
-                            .then(playerGlass(RoundedCornerShape(20.dp)))
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                if (dark) Color.White.copy(alpha = 0.06f)
+                                else Color.White.copy(alpha = 0.30f)
+                            )
+                            .border(
+                                0.5.dp,
+                                if (dark) Color.White.copy(alpha = 0.10f)
+                                else InkLight.copy(alpha = 0.07f),
+                                RoundedCornerShape(20.dp),
+                            )
                             .pressClickable { showLyrics = true }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(Modifier.weight(1f)) {
+                        Column(
+                            Modifier.weight(1f).heightIn(min = 66.dp),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
                             val cur = lyricLines.getOrNull(currentIdx)
                             val next = lyricLines.getOrNull(currentIdx + 1)
                             val noLyric = lyricsLoaded && lyricLines.isEmpty()
+                            val ink = MaterialTheme.colorScheme.onSurface
+                            val headline = if (cur?.words != null) {
+                                buildAnnotatedString {
+                                    cur.words.forEach { w ->
+                                        val color = when {
+                                            positionSec >= w.startSec + w.durSec -> accent
+                                            positionSec >= w.startSec ->
+                                                accent.copy(alpha = 0.65f)
+                                            else -> ink.copy(alpha = 0.38f)
+                                        }
+                                        withStyle(SpanStyle(color = color)) { append(w.text) }
+                                    }
+                                }
+                            } else {
+                                buildAnnotatedString {
+                                    append(
+                                        cur?.text ?: when {
+                                            !lyricsLoaded -> "歌词加载中…"
+                                            lyricsError.isNotEmpty() -> "歌词拉取失败"
+                                            track.source == Source.LOCAL -> "本地音乐没有在线歌词"
+                                            currentIdx < 0 && lyricLines.isNotEmpty() -> "前奏中…"
+                                            else -> "纯音乐，请欣赏"
+                                        }
+                                    )
+                                }
+                            }
                             Text(
-                                cur?.text ?: when {
-                                    !lyricsLoaded -> "歌词加载中…"
-                                    lyricsError.isNotEmpty() -> "歌词拉取失败"
-                                    track.source == Source.LOCAL -> "本地音乐没有在线歌词"
-                                    else -> "纯音乐，请欣赏"
-                                },
+                                headline,
                                 fontSize = if (cur != null) 17.sp else 16.sp,
-                                lineHeight = 22.sp,
+                                lineHeight = 23.sp,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                color = if (cur != null) MaterialTheme.colorScheme.onSurface
+                                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                color = if (cur != null) ink
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 (if (showTrans) cur?.trans?.takeIf { it.isNotBlank() } else null)
                                     ?: next?.text
                                     ?: if (noLyric) "没有词，也一样好听" else " ",
                                 fontSize = 13.sp, lineHeight = 17.sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    .copy(alpha = 0.9f),
                             )
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Spacer(Modifier.width(14.dp))
+                        Column(
+                            Modifier.width(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    accent.copy(alpha = if (dark) 0.14f else 0.08f)
+                                )
+                                .padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
                             Icon(
-                                Icons.Filled.KeyboardArrowUp, contentDescription = null,
-                                tint = accent, modifier = Modifier.size(17.dp),
+                                Icons.Filled.KeyboardArrowUp, contentDescription = "打开歌词页",
+                                tint = accent, modifier = Modifier.size(18.dp),
                             )
                             Text(
                                 "歌词", fontSize = 11.sp, lineHeight = 13.sp,

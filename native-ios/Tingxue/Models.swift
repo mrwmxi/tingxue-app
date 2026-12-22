@@ -365,6 +365,12 @@ enum TX {
     static let buttonHSmall: CGFloat = 40
     static let touch: CGFloat = 44
     static let touchSmall: CGFloat = 40
+    /// 主页大标题距安全区顶的留白：空间版主滚动区 pt-4（16）+
+    /// 页头 pt-1（4）= 20，安全区之外再留这一档，不贴状态栏。
+    static let pageTopPadding: CGFloat = 20
+    /// 悬浮迷你条/Tab 的底距：空间版 mb-2（8）叠在 pb-safe 之上，
+    /// iOS 同理为底部安全区（home indicator）之上再留 8。
+    static let floatingBarBottomGap: CGFloat = 8
 }
 
 /// 空间版 .press：按压缩放 0.95 + 弹性回弹（cubic-bezier(.34,1.56,.64,1)）。

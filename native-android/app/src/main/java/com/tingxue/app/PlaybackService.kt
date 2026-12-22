@@ -4,6 +4,8 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Process
+import android.view.KeyEvent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -237,6 +239,7 @@ class PlaybackService : MediaSessionService() {
         if (queue.isEmpty()) return
         if (exo.currentPosition > 3000) {
             exo.seekTo(0)
+            publish()
             return
         }
         index = if (mode == PlayMode.SHUFFLE && queue.size > 1) nextIndex()
@@ -244,6 +247,31 @@ class PlaybackService : MediaSessionService() {
         consecutiveErrors = 0
         publish()
         playCurrent()
+    }
+
+    // ---- 播放控制统一入口（1.0.11）：App 内自定义命令、系统媒体
+    // 控件/通知栏/锁屏/耳机键的标准 Player 命令、媒体按钮事件
+    // 全部走这里，与迷你条/播放页同一条命令链路，不再各走各的。
+    private fun playInternal() {
+        if (exo.playbackState == Player.STATE_ENDED) exo.seekTo(0)
+        exo.play()
+        publish()
+    }
+
+    private fun pauseInternal() {
+        exo.pause()
+        publish()
+    }
+
+    private fun toggleInternal() {
+        // 以 playWhenReady 为准：缓冲中 isPlaying=false 但用户点
+        // 暂停应取消播放意图，不能误判成继续 play（1.0.10 结论）
+        if (exo.playWhenReady) pauseInternal() else playInternal()
+    }
+
+    private fun seekInternal(ms: Long) {
+        exo.seekTo(ms.coerceAtLeast(0))
+        publish()
     }
 
     private fun removeAt(i: Int) {
@@ -385,16 +413,63 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    /** 把 ExoPlayer 单曲播放包装成队列播放器，通知栏/锁屏/耳机键的上下曲走队列逻辑。 */
+    /**
+     * 把 ExoPlayer 单曲播放包装成队列播放器（1.0.11 系统媒体控件修复）。
+     *
+     * 根因：此前只覆写 getAvailableCommands 宣称支持上下曲，但
+     * ForwardingPlayer.isCommandAvailable 直接转发给 ExoPlayer——
+     * Exo 实际只有单曲 timeline，COMMAND_SEEK_TO_NEXT/PREVIOUS
+     * （及 _MEDIA_ITEM 版）恒为不可用。系统媒体卡/控制中心/锁屏
+     * 走标准 Player 命令，Media3 legacy stub 在 onSkipToNext/
+     * onSkipToPrevious 里先查 isCommandAvailable、通知栏动作也按
+     * 可用命令生成，于是外部上下首被判不可用、点了没反应；
+     * App 内走自定义 SessionCommand 绕过了这道检查，所以只有
+     * 外部控件坏。hasNext/hasPrevious 同理被转发成单曲的 false。
+     *
+     * 修复：isCommandAvailable 与 getAvailableCommands 对齐；
+     * play/pause/seekTo/seekBack/seekForward/stop 等标准命令
+     * 全部覆写转发到与 App 内相同的服务队列逻辑（playInternal
+     * 等统一入口），系统控件与迷你条/播放页行为一致。
+     */
     private inner class QueuePlayer(player: Player) : androidx.media3.common.ForwardingPlayer(player) {
         override fun getAvailableCommands(): Player.Commands =
             super.getAvailableCommands().buildUpon()
+                .add(Player.COMMAND_PLAY_PAUSE)
                 .add(Player.COMMAND_SEEK_TO_NEXT)
                 .add(Player.COMMAND_SEEK_TO_PREVIOUS)
                 .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
                 .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
                 .add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+                .add(Player.COMMAND_SEEK_BACK)
+                .add(Player.COMMAND_SEEK_FORWARD)
                 .build()
+
+        // 关键：不能让 ForwardingPlayer 把可用性查询转发给单曲
+        // ExoPlayer，否则上面宣称的上下曲命令对外仍是不可用。
+        override fun isCommandAvailable(command: Int): Boolean =
+            getAvailableCommands().contains(command)
+
+        override fun play() = playInternal()
+        override fun pause() = pauseInternal()
+        override fun seekTo(positionMs: Long) = seekInternal(positionMs)
+        override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+            // Exo timeline 只有当前单曲（下标恒 0），外部控制器
+            // 的下标不对应服务队列下标；只按位置 seek，不误切歌。
+            seekInternal(positionMs)
+        }
+        override fun seekToDefaultPosition() = seekInternal(0)
+        override fun seekBack() {
+            exo.seekBack()
+            publish()
+        }
+        override fun seekForward() {
+            exo.seekForward()
+            publish()
+        }
+        override fun stop() {
+            exo.stop()
+            publish()
+        }
 
         override fun seekToNext() = next()
         override fun seekToNextMediaItem() = next()
@@ -402,6 +477,10 @@ class PlaybackService : MediaSessionService() {
         override fun seekToPreviousMediaItem() = previous()
         override fun hasNextMediaItem() = queue.size > 1
         override fun hasPreviousMediaItem() = queue.size > 1
+        @Deprecated("Deprecated in Java")
+        override fun hasNext() = queue.size > 1
+        @Deprecated("Deprecated in Java")
+        override fun hasPrevious() = queue.size > 1
         // 不再伪造 getMediaItemCount/getCurrentMediaItemIndex 等下标：
         // Exo 实际只有单曲 timeline，伪造的队列下标会让 MediaSession
         // 同步给 controller 的状态自相矛盾（暂停键无反应嫌疑之一，
@@ -432,9 +511,60 @@ class PlaybackService : MediaSessionService() {
                 .add(SessionCommand(Commands.PREVIOUS, Bundle.EMPTY))
                 .add(SessionCommand(Commands.SEEK, Bundle.EMPTY))
                 .build()
+            // 标准 Player 命令对所有控制器全放行（系统媒体卡/控制
+            // 中心/锁屏/耳机键走这条，1.0.11 显式声明，不靠默认）；
+            // 自定义队列命令只给自家 App 的 controller，外部控制器
+            // 拿不到 PLAY_QUEUE 等私有命令（此前一并给了所有人）。
+            val isOwnApp = controller.packageName == packageName ||
+                controller.uid == Process.myUid()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands(sessionCommands)
+                .setAvailableSessionCommands(
+                    if (isOwnApp) sessionCommands
+                    else MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                )
+                .setAvailablePlayerCommands(
+                    Player.Commands.Builder().addAllCommands().build()
+                )
                 .build()
+        }
+
+        /**
+         * 标准 Player 命令一律放行（返回 RESULT_SUCCESS=0 即不拦截）：
+         * 系统控件的 play/pause/seek/上下首最终落到 QueuePlayer
+         * 覆写、转发服务队列逻辑。显式写出，避免以后误加拦截又把
+         * 外部控件堵死（1.0.11）。
+         */
+        override fun onPlayerCommandRequest(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            playerCommand: Int,
+        ): Int = SessionResult.RESULT_SUCCESS
+
+        /**
+         * 媒体按钮（耳机线控/蓝牙/系统媒体键）直接接管并转发同一
+         * 统一入口，返回 true 表示已处理、legacy stub 不再重复
+         * 分发；不认识的键返回 false 交回 Media3 默认处理。
+         */
+        override fun onMediaButtonEvent(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            intent: Intent,
+        ): Boolean {
+            val event = intent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)
+                ?: return false
+            if (event.action != KeyEvent.ACTION_DOWN) return true
+            return when (event.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_NEXT -> { next(); true }
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { previous(); true }
+                KeyEvent.KEYCODE_MEDIA_PLAY -> { playInternal(); true }
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> { pauseInternal(); true }
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                KeyEvent.KEYCODE_HEADSETHOOK -> { toggleInternal(); true }
+                KeyEvent.KEYCODE_MEDIA_STOP -> { exo.stop(); publish(); true }
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { exo.seekForward(); publish(); true }
+                KeyEvent.KEYCODE_MEDIA_REWIND -> { exo.seekBack(); publish(); true }
+                else -> false
+            }
         }
 
         override fun onCustomCommand(
@@ -468,24 +598,12 @@ class PlaybackService : MediaSessionService() {
                     appendQueue((0 until arr.length()).map { Track.fromJson(arr.getJSONObject(it)) })
                 }
                 Commands.MOVE -> move(args.getInt("from", -1), args.getInt("to", -1))
-                Commands.TOGGLE -> {
-                    // 以 playWhenReady 为准：缓冲中 isPlaying=false 但
-                    // 用户点暂停应取消播放意图，不能误判成继续 play
-                    if (exo.playWhenReady) exo.pause()
-                    else {
-                        if (exo.playbackState == Player.STATE_ENDED) exo.seekTo(0)
-                        exo.play()
-                    }
-                    publish()
-                }
-                Commands.PLAY -> {
-                    if (exo.playbackState == Player.STATE_ENDED) exo.seekTo(0)
-                    exo.play(); publish()
-                }
-                Commands.PAUSE -> { exo.pause(); publish() }
+                Commands.TOGGLE -> toggleInternal()
+                Commands.PLAY -> playInternal()
+                Commands.PAUSE -> pauseInternal()
                 Commands.NEXT -> next()
                 Commands.PREVIOUS -> previous()
-                Commands.SEEK -> { exo.seekTo(args.getLong("ms", 0).coerceAtLeast(0)); publish() }
+                Commands.SEEK -> seekInternal(args.getLong("ms", 0))
                 Commands.SET_RATE -> setRate(args.getFloat("rate", 1f))
                 Commands.SET_SLEEP -> setSleep(args.getInt("mins", 0))
             }

@@ -41,6 +41,7 @@ final class Player: ObservableObject {
         didSet {
             UserDefaults.standard.set(rate, forKey: "xy-rate")
             avPlayer.rate = isPlaying ? Float(rate) : avPlayer.rate
+            updateNowPlaying()  // 倍速变了锁屏进度推算也要跟着变
         }
     }
     @Published var sleepEnd: Date? = nil
@@ -88,6 +89,7 @@ final class Player: ObservableObject {
         rate = savedRate > 0 ? savedRate : 1
         let savedProgress = d.double(forKey: "xy-progress")
         resumeAt = savedProgress > 3 ? savedProgress : nil
+        currentTime = resumeAt ?? 0
         if let cur = current { duration = cur.duration }
         avPlayer.automaticallyWaitsToMinimizeStalling = true
         setupAudioSession()
@@ -131,6 +133,9 @@ final class Player: ObservableObject {
                 self.pause()  // 耳机拔掉自动暂停
             }
         }
+        // 恢复的队列立刻同步到锁屏/控制中心（暂停态）：不发 nowPlayingInfo 的话，
+        // 重启后系统媒体控件不属于本 App，锁屏点播放/上一首/下一首自然没反应。
+        if current != nil { updateNowPlaying() }
     }
 
     private func setupAudioSession() {
@@ -188,6 +193,9 @@ final class Player: ObservableObject {
         duration = track.duration
         lyrics = []
         lyricsError = nil
+        // 切歌瞬间先同步锁屏（新歌名/进度归零），别等流地址解析完才更新，
+        // 否则解析那几秒锁屏还挂着上一首，看起来像上一首/下一首没反应。
+        updateNowPlaying()
         loadLyrics(for: track, token: token)
         Task {
             do {
@@ -351,8 +359,11 @@ final class Player: ObservableObject {
 
     func seek(to seconds: Double) {
         guard seconds.isFinite else { return }
-        avPlayer.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600))
-        currentTime = max(0, seconds)
+        // 锁屏拖进度可能拖过头，钳到 [0, duration]（时长未知时只钳下限）
+        var target = max(0, seconds)
+        if duration > 0 { target = min(target, duration) }
+        avPlayer.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+        currentTime = target
         updateNowPlaying()
     }
 
@@ -422,7 +433,7 @@ final class Player: ObservableObject {
             avPlayer.pause()
             avPlayer.replaceCurrentItem(with: nil)
             isPlaying = false
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            updateNowPlaying()  // current 已为 nil：清锁屏信息并置 stopped
             persistQueue()
             return
         }
@@ -481,7 +492,7 @@ final class Player: ObservableObject {
         avPlayer.pause()
         avPlayer.replaceCurrentItem(with: nil)
         isPlaying = false
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        updateNowPlaying()  // current 已为 nil：清锁屏信息并置 stopped
         UserDefaults.standard.removeObject(forKey: "xy-progress")
         persistQueue()
     }
@@ -517,61 +528,70 @@ final class Player: ObservableObject {
 
     private func setupRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
+        // 六个命令全部显式启用（不靠默认值），且与 App 内按钮走同一套逻辑：
+        // resume/pause/toggle/next/prev/seek，和迷你条、播放页按钮完全一致。
+        center.playCommand.isEnabled = true
         center.playCommand.addTarget { [weak self] _ in
             Task { @MainActor in self?.resume() }
             return .success
         }
+        center.pauseCommand.isEnabled = true
         center.pauseCommand.addTarget { [weak self] _ in
             Task { @MainActor in self?.pause() }
             return .success
         }
+        center.togglePlayPauseCommand.isEnabled = true
         center.togglePlayPauseCommand.addTarget { [weak self] _ in
             Task { @MainActor in self?.toggle() }
             return .success
         }
+        center.nextTrackCommand.isEnabled = true
         center.nextTrackCommand.addTarget { [weak self] _ in
             Task { @MainActor in self?.next() }
             return .success
         }
+        center.previousTrackCommand.isEnabled = true
         center.previousTrackCommand.addTarget { [weak self] _ in
             Task { @MainActor in self?.prev() }
             return .success
         }
+        center.changePlaybackPositionCommand.isEnabled = true
         center.changePlaybackPositionCommand.addTarget { [weak self] event in
             if let e = event as? MPChangePlaybackPositionCommandEvent {
                 Task { @MainActor in self?.seek(to: e.positionTime) }
             }
             return .success
         }
-        center.skipForwardCommand.preferredIntervals = [10]
-        center.skipForwardCommand.addTarget { [weak self] _ in
-            Task { @MainActor in
-                guard let self = self else { return }
-                self.seek(to: self.currentTime + 10)
-            }
-            return .success
-        }
-        center.skipBackwardCommand.preferredIntervals = [10]
-        center.skipBackwardCommand.addTarget { [weak self] _ in
-            Task { @MainActor in
-                guard let self = self else { return }
-                self.seek(to: max(0, self.currentTime - 10))
-            }
-            return .success
-        }
+        // 不要启用 skipForward/skipBackward（±10 秒）：iOS 锁屏/控制中心里
+        // skip 按钮会顶替上一首/下一首的位置，启用后切歌按钮就没了，
+        // 表现为系统媒体控件上一首/下一首没反应。seekForward/seekBackward
+        // （长按快进快退）同理一并关掉，拖进度走 changePlaybackPosition。
+        center.skipForwardCommand.isEnabled = false
+        center.skipBackwardCommand.isEnabled = false
+        center.seekForwardCommand.isEnabled = false
+        center.seekBackwardCommand.isEnabled = false
     }
 
     func updateNowPlaying() {
         guard let track = current else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            MPNowPlayingInfoCenter.default().playbackState = .stopped
             return
         }
+        // 解析流地址期间（isLoading 且用户想播）也算 playing：
+        // 切歌后 isPlaying 还没翻过来时，锁屏不该闪成暂停态。
+        let playing = isPlaying || (isLoading && wantsPlay)
+        let elapsed = duration > 0 ? min(max(0, currentTime), duration)
+            : max(0, currentTime)
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.title,
             MPMediaItemPropertyArtist: track.artist,
             MPMediaItemPropertyAlbumTitle: track.album,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
+            // 用真实倍速，别写死 1.0，否则 1.5x/2x 时锁屏进度越推算越偏
+            MPNowPlayingInfoPropertyPlaybackRate: playing ? rate : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: rate,
+            MPNowPlayingInfoPropertyIsLiveStream: false,
         ]
         if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
         if let image = artworkCache[track.id] {
@@ -580,7 +600,7 @@ final class Player: ObservableObject {
             loadArtwork(for: track)
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+        MPNowPlayingInfoCenter.default().playbackState = playing ? .playing : .paused
     }
 
     private func loadArtwork(for track: Track) {

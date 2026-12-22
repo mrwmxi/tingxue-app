@@ -4,7 +4,8 @@ import UIKit
 import AVKit
 
 // 页面结构与数值对齐空间源码 App.tsx（移动端布局）：
-// 内容 px20、区块 gap36、t-page 28/750、t-section 19/700、
+// 内容 px20、页顶 TX.pageTopPadding（安全区外 20，照空间 pt-4+页头 pt-1）、
+// 区块 gap36、t-page 28/750、t-section 19/700、
 // 歌曲行 h60 封面 44/8、卡片 glass-card 圆角 24；1.0.9 起卡片/搜索框/
 // 按钮/chip 无描边，靠 surface 与页底色差 + shadow-card 柔影分层（照空间版观感）。
 
@@ -596,7 +597,7 @@ struct HomeView: View {
                 addSongSection
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, TX.pageTopPadding)
             .padding(.bottom, 64)
         }
         .background(pal.bg)
@@ -1115,7 +1116,7 @@ struct SearchView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, TX.pageTopPadding)
             .padding(.bottom, 64)
         }
         .background(pal.bg)
@@ -1517,7 +1518,7 @@ struct LibraryView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, TX.pageTopPadding)
             .padding(.bottom, 64)
         }
         .background(pal.bg)
@@ -1719,7 +1720,7 @@ struct PlaylistDetailView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, TX.pageTopPadding)
             .padding(.bottom, 64)
         }
         .background(pal.bg)
@@ -2049,7 +2050,7 @@ struct ArtistView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, TX.pageTopPadding)
             .padding(.bottom, 64)
         }
         .background(pal.bg)
@@ -2160,7 +2161,7 @@ struct AlbumView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, TX.pageTopPadding)
             .padding(.bottom, 64)
         }
         .background(pal.bg)
@@ -2231,7 +2232,7 @@ struct RecommendView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, TX.pageTopPadding)
             .padding(.bottom, 64)
         }
         .background(TXPalette.resolve(scheme).bg)
@@ -2319,7 +2320,7 @@ struct RecordView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, TX.pageTopPadding)
             .padding(.bottom, 64)
         }
         .background(pal.bg)
@@ -2387,7 +2388,7 @@ struct RecentView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, TX.pageTopPadding)
             .padding(.bottom, 64)
         }
         .background(TXPalette.resolve(scheme).bg)
@@ -2435,7 +2436,7 @@ struct SimilarView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, TX.pageTopPadding)
             .padding(.bottom, 64)
         }
         .background(TXPalette.resolve(scheme).bg)
@@ -2502,7 +2503,7 @@ struct ChristmasView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, TX.pageTopPadding)
             .padding(.bottom, 64)
         }
         .background(pal.bg)
@@ -2636,7 +2637,7 @@ struct CollectionView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, TX.pageTopPadding)
             .padding(.bottom, 64)
         }
         .background(TXPalette.resolve(scheme).bg)
@@ -2689,7 +2690,7 @@ struct FavoritesView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, TX.pageTopPadding)
             .padding(.bottom, 64)
         }
         .background(pal.bg)
@@ -2768,7 +2769,7 @@ struct LocalView: View {
                 .padding(.top, 36)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, TX.pageTopPadding)
             .padding(.bottom, 64)
         }
         .background(pal.bg)
@@ -2823,7 +2824,7 @@ struct SettingsView: View {
                 aboutSection
             }
             .padding(.horizontal, 20)
-            .padding(.top, 16)
+            .padding(.top, TX.pageTopPadding)
             .padding(.bottom, 64)
         }
         .background(pal.bg)

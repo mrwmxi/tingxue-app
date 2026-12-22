@@ -354,6 +354,10 @@ struct RootView: View {
     var body: some View {
         ZStack {
             pal.bg.ignoresSafeArea()
+            // VStack 本身落在安全区内：页顶大标题在状态栏之下再留
+            // TX.pageTopPadding；迷你条/Tab 在 home indicator 之上
+            // 再留 TX.floatingBarBottomGap（照空间版 pb-safe + mb-2），
+            // 背景与飘雪才 ignoresSafeArea 铺满。
             VStack(spacing: 0) {
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -362,10 +366,10 @@ struct RootView: View {
                     onLyrics: { nowPlayingLyrics = true; showNowPlaying = true },
                     onQueue: { showQueue = true })
                     .padding(.horizontal, 12)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, TX.floatingBarBottomGap)
                 tabBar
                     .padding(.horizontal, 12)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, TX.floatingBarBottomGap)
             }
             if app.snowOn {
                 SnowOverlay()
