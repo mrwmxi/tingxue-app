@@ -163,8 +163,13 @@ struct LyricsView: View {
                 }
                 .simultaneousGesture(
                     DragGesture().onChanged { _ in
-                        manualUntil = Date().addingTimeInterval(4)
-                        showReturn = true
+                        // 1.0.12：拖动中每帧写 @State 会整页重绘发涩，
+                        // 只在需要延长时才写（手动不抢、停手约 2.5s 回位）
+                        let until = Date().addingTimeInterval(2.5)
+                        if until.timeIntervalSince(manualUntil) > 0.5 {
+                            manualUntil = until
+                        }
+                        if !showReturn { showReturn = true }
                     })
                 .onChange(of: idx) { newIdx in
                     guard newIdx >= 0, Date() > manualUntil else { return }

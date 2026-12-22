@@ -66,6 +66,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +106,16 @@ import java.io.File
  * 背景封面氛围 wash + veil 渐变延伸到状态栏/导航栏后（沉浸式），
  * 状态栏图标按顶部实际背景亮度切换深浅。
  */
+
+/**
+ * 1.0.12 崩溃修复：此前 PlayerScreen 开头 `state.current ?: return`
+ * 提前 return，后面一串 remember/collectAsState 只在有当前曲目时
+ * 才组合；播放中当前曲目变 null（清空队列/停止）或反之时，同一
+ * 组合位置的 group/槽位结构突变，旧版 Compose runtime 在
+ * recompose 时 Stack.pop 栈失衡崩溃（Index -1 out of bounds）。
+ * 现在外层只做空判断、内容层 track 非空且 remember 无条件执行，
+ * 分支结构对称，不再提前 return。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScreen(
@@ -124,7 +136,40 @@ fun PlayerScreen(
     onArtist: (Long) -> Unit = {},
     onMv: (Track) -> Unit = {},
 ) {
-    val track = state.current ?: return
+    val track = state.current
+    if (track != null) {
+        PlayerScreenContent(
+            state = state, track = track, likedIds = likedIds,
+            collectionKeys = collectionKeys, profile = profile,
+            vinyl = vinyl, glow = glow, br = br, onBrChange = onBrChange,
+            initialLyrics = initialLyrics, onClose = onClose, onLike = onLike,
+            onToast = onToast, onComments = onComments, onSimilar = onSimilar,
+            onArtist = onArtist, onMv = onMv,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerScreenContent(
+    state: PlaybackUiState,
+    track: Track,
+    likedIds: Set<Long>,
+    collectionKeys: Set<String> = emptySet(),
+    profile: Profile? = null,
+    vinyl: Boolean = true,
+    glow: Boolean = true,
+    br: Int = 320000,
+    onBrChange: (Int) -> Unit = {},
+    initialLyrics: Boolean = false,
+    onClose: () -> Unit,
+    onLike: (Track) -> Unit,
+    onToast: (String) -> Unit,
+    onComments: (Track) -> Unit = {},
+    onSimilar: (Track) -> Unit = {},
+    onArtist: (Long) -> Unit = {},
+    onMv: (Track) -> Unit = {},
+) {
     var showLyrics by remember { mutableStateOf(initialLyrics) }
     var showQueue by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
@@ -856,6 +901,42 @@ private fun LyricsView(
     onSeek: (Float) -> Unit,
     onRetry: () -> Unit,
 ) {
+    val listState = rememberLazyListState()
+    val current = LyricsParser.currentIndex(lines, positionSec)
+    // 1.0.12 歌词拖动手感：此前 holdUntil 只在拖动开始时设一次
+    // +2.5s，拖久了自动居中动画会跟手指抢滚动（卡顿/跳动/回弹
+    // 奇怪）；且回位 effect 捕获旧 current。改：snapshotFlow 持续
+    // 跟踪拖动状态，拖动期间 hold 无限延长、绝不自动滚；停手
+    // 2.5s 后才平滑回位到当前行（照空间版手动不抢、停手回位）。
+    var holdUntil by remember { mutableLongStateOf(0L) }
+    val currentState = rememberUpdatedState(current)
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            holdUntil = if (scrolling) Long.MAX_VALUE
+                else System.currentTimeMillis() + 2500
+        }
+    }
+    LaunchedEffect(current) {
+        if (current >= 0 && !listState.isScrollInProgress &&
+            System.currentTimeMillis() > holdUntil
+        ) {
+            val viewport = listState.layoutInfo.viewportSize.height
+            if (viewport > 0) listState.animateScrollToItem(current, scrollOffset = -viewport / 3)
+        }
+    }
+    LaunchedEffect(holdUntil) {
+        val until = holdUntil
+        if (until in 1 until Long.MAX_VALUE) {
+            delay((until - System.currentTimeMillis()).coerceAtLeast(0))
+            val cur = currentState.value
+            if (cur >= 0 && !listState.isScrollInProgress &&
+                System.currentTimeMillis() >= holdUntil
+            ) {
+                val viewport = listState.layoutInfo.viewportSize.height
+                if (viewport > 0) listState.animateScrollToItem(cur, scrollOffset = -viewport / 3)
+            }
+        }
+    }
     if (lines.isEmpty()) {
         Column(
             Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
@@ -891,29 +972,7 @@ private fun LyricsView(
                 }
             }
         }
-        return
-    }
-    val listState = rememberLazyListState()
-    val current = LyricsParser.currentIndex(lines, positionSec)
-    var holdUntil by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress) holdUntil = System.currentTimeMillis() + 2500
-    }
-    LaunchedEffect(current) {
-        if (current >= 0 && System.currentTimeMillis() > holdUntil) {
-            val viewport = listState.layoutInfo.viewportSize.height
-            listState.animateScrollToItem(current, scrollOffset = -viewport / 3)
-        }
-    }
-    LaunchedEffect(holdUntil) {
-        if (holdUntil > 0) {
-            delay(2600)
-            if (current >= 0 && !listState.isScrollInProgress) {
-                val viewport = listState.layoutInfo.viewportSize.height
-                listState.animateScrollToItem(current, scrollOffset = -viewport / 3)
-            }
-        }
-    }
+    } else {
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
         item { Spacer(Modifier.height(120.dp)) }
         itemsIndexed(lines) { i, line ->
@@ -955,6 +1014,7 @@ private fun LyricsView(
         }
         item { Spacer(Modifier.height(160.dp)) }
     }
+}
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -999,7 +1059,7 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                 )
             }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
-                itemsIndexed(state.queue, key = { _, t -> t.key }) { i, track ->
+                itemsIndexed(state.queue, key = { i, t -> "$i:${t.key}" }) { i, track ->
                     Row(
                         Modifier.fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 2.dp)

@@ -1,5 +1,37 @@
 # 听雪 · 更新日志
 
+## 1.0.12（2026-12-22）
+
+慕容报告安卓点歌词预览条闪退，堆栈 IndexOutOfBoundsException: Index -1（Compose Stack.pop / ComposerImpl.exitGroup / recompose）；另补充歌词拖动手感奇怪、加反馈联系方式、图标先设计预览待他批准。安卓优先、iOS 同步反馈入口与歌词拖动，双端升 1.0.12（Android versionCode 112 同证书可覆盖；iOS MARKETING_VERSION 1.0.12 / 112）。新图标未进包，1.0.12 仍用现有图标，3 案预览在 release/icon-designs-1.0.12.png 待慕容选。
+
+### 歌词条闪退修复（安卓）
+
+- 根因：多处 @Composable 提前 return 后面跟着 remember，条件翻转时同一组合位置 group/槽位结构突变，旧版 Compose runtime recompose 时栈失衡。触发路径正是点歌词条：LyricsView 歌词为空时提前 return、rememberLazyListState 等只在有歌词时组合，歌词加载完成空→有即翻转。
+- 修复：LyricsView remember/effect 全部无条件前置、空/有歌词改 if/else 对称分支；PlayerScreen/MiniPlayer 改外层空判断+内容层（track 非空、remember 无条件）；歌单页 q/showCreate remember 前置到打开歌单分支之前；歌手/专辑页 return@Column 改 if/else；SnowOverlay 去掉提前 return、enabled 只控制动画与绘制。队列 LazyColumn key 改 index+key 防同曲重复 key。
+- 代码层修复，真机未验：点歌词条展开、点「歌词」、返回不崩待慕容上机确认，不声称已实测修复。
+
+### 歌词拖动手感（双端）
+
+- 安卓：此前 holdUntil 只在拖动开始设 +2.5s，拖久自动居中动画与手指抢滚动。改 snapshotFlow 持续跟踪拖动，拖动期间绝不自动滚，停手 2.5s 后平滑回位当前行；回位 effect 用 rememberUpdatedState 取最新行。
+- iOS：拖动中每帧写 @State 整页重绘发涩，改为节流写入，停手约 2.5s 回位。
+
+### 反馈入口（双端）
+
+- 设置→关于新增「反馈联系慕容（酷安）」，点击打开 https://www.coolapk.com/u/33918763 。安卓关于页版本文案由写死 1.0.10 改 1.0.12。
+
+### 图标设计预览（未应用）
+
+- 3 案：A 玫红大色块粗白雪花、B 墨底粗雪花大玫红播放圆、C 白底玫红雪花墨播放圆；粗线条、枝杈简化、中心播放键醒目，预览含大图圆角遮罩与 144/96/64 小尺寸。慕容批准后再应用双端。
+
+### 构建校验
+
+- Android：本地构建成功，release/tingxue-native-1.0.12.apk 13,877,810 字节，sha256 7cfe0f66bfa3784ac02792ec84d201cd134d156ba46eb9e01ef8b951c3ffa42e，112/1.0.12，同证书可覆盖；包内无密钥与个人信息，可公开分发。
+- iOS：本地无 Xcode 未编译，推送后云端构建结果待补记；IPA 未取回本地校验。
+
+### 未验证项
+
+- 双端真机未验：点歌词条/展开/返回是否还闪退、歌词拖动手感、反馈入口跳转、图标预览观感待慕容选。
+
 ## 1.0.11（2026-12-22）
 
 慕容装 1.0.10 发截图：首页标题行贴状态栏太靠上（四个主页面都要改）；播放页歌词条太突兀太奇怪；系统媒体控件（桌面通知卡/控制中心）上一首下一首没反应。本轮安卓优先、iOS 同步，双端升 1.0.11（Android versionCode 111 同证书可覆盖；iOS MARKETING_VERSION 1.0.11 / 111）。

@@ -121,6 +121,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -1042,7 +1043,23 @@ private fun MiniPlayer(
     onToggle: () -> Unit,
     onNext: () -> Unit,
 ) {
-    val track = state.current ?: return
+    // 1.0.12：不再提前 return（见 PlayerScreen 注），空时不组合内容层
+    val track = state.current
+    if (track != null) {
+        MiniPlayerContent(state, track, onOpen, onLyrics, onQueue, onToggle, onNext)
+    }
+}
+
+@Composable
+private fun MiniPlayerContent(
+    state: PlaybackUiState,
+    track: Track,
+    onOpen: () -> Unit,
+    onLyrics: () -> Unit,
+    onQueue: () -> Unit,
+    onToggle: () -> Unit,
+    onNext: () -> Unit,
+) {
     val fraction = if (state.durationMs > 0)
         (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
     Box(
@@ -1218,8 +1235,7 @@ private fun ArtistScreen(
                 if (loading) CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 else Text("歌手页加载失败", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            return@Column
-        }
+        } else {
         val a = detail.artist
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1290,6 +1306,7 @@ private fun ArtistScreen(
             )
         }
         Spacer(Modifier.height(28.dp))
+        }
     }
 }
 
@@ -1321,8 +1338,7 @@ private fun AlbumScreen(
                 if (loading) CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 else Text("专辑加载失败", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            return@Column
-        }
+        } else {
         val al = detail.first
         val albumTracks = detail.second
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
@@ -1378,6 +1394,7 @@ private fun AlbumScreen(
             )
         }
         Spacer(Modifier.height(28.dp))
+        }
     }
 }
 
@@ -2919,6 +2936,11 @@ private fun PlaylistsScreen(
     onRefresh: () -> Unit,
     onIntelligence: () -> Unit,
 ) {
+    // 1.0.12：remember 必须无条件在分支前执行。此前打开歌单时
+    // 提前 return、q/showCreate 只在列表态组合，开/关歌单翻转时
+    // 槽位结构突变，是 Stack.pop 崩溃的重点嫌疑，已消除。
+    var q by remember { mutableStateOf("") }
+    var showCreate by remember { mutableStateOf(false) }
     if (openPlaylist != null) {
         PlaylistDetailScreen(
             playlist = openPlaylist, tracks = tracks, loading = tracksLoading,
@@ -2931,8 +2953,6 @@ private fun PlaylistsScreen(
         )
         return
     }
-    var q by remember { mutableStateOf("") }
-    var showCreate by remember { mutableStateOf(false) }
     val shown = if (q.isBlank()) playlists else playlists.filter {
         it.name.contains(q.trim(), ignoreCase = true) ||
             it.creator.contains(q.trim(), ignoreCase = true)
@@ -3835,13 +3855,32 @@ private fun SettingsScreen(
                         SnowflakeMark(Modifier.size(28.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("听雪 1.0.10", fontSize = 15.sp,
+                            Text("听雪 1.0.12", fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface)
                             Text("只播公开与账号有权播放的内容，不解锁 VIP",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    val uriHandler = LocalUriHandler.current
+                    Row(
+                        Modifier.fillMaxWidth().pressRowClickable {
+                            uriHandler.openUri("https://www.coolapk.com/u/33918763")
+                        }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("反馈联系慕容（酷安）", fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface)
+                            Text("有问题或建议，去酷安找慕容反馈",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.Filled.ChevronRight, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.height(12.dp))
                     Text(

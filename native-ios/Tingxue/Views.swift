@@ -3174,6 +3174,25 @@ struct SettingsView: View {
                     .padding(.horizontal, 20).padding(.vertical, 14)
                     Rectangle().fill(pal.hairline).frame(height: 1)
                         .padding(.horizontal, 20)
+                    Link(destination: URL(string: "https://www.coolapk.com/u/33918763")!) {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("反馈联系慕容（酷安）")
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundColor(pal.text)
+                                Text("有问题或建议，去酷安找慕容反馈")
+                                    .font(.system(size: 12)).foregroundColor(pal.dim)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(pal.dim)
+                        }
+                        .padding(.horizontal, 20).padding(.vertical, 14)
+                        .contentShape(Rectangle())
+                    }
+                    Rectangle().fill(pal.hairline).frame(height: 1)
+                        .padding(.horizontal, 20)
                     Text("只播放公开内容和你账号有权播放的歌，不解锁 VIP。登录凭据只存在这台设备的钥匙串里。")
                         .font(.system(size: 13)).foregroundColor(pal.dim)
                         .frame(maxWidth: .infinity, alignment: .leading)

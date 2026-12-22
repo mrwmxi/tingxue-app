@@ -690,7 +690,7 @@ fun Vinyl(
  */
 @Composable
 fun SnowOverlay(enabled: Boolean, modifier: Modifier = Modifier) {
-    if (!enabled) return
+    // 1.0.12：不再提前 return，remember 无条件执行，enabled 只控制动画与绘制
     data class Flake(var x: Float, var y: Float, val r: Float, val speed: Float, var phase: Float)
     data class Glow(var x: Float, var y: Float, val r: Float, val warm: Boolean, var phase: Float)
     val flakes = remember {
@@ -714,7 +714,8 @@ fun SnowOverlay(enabled: Boolean, modifier: Modifier = Modifier) {
         }
     }
     var frame by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(enabled) {
+        if (!enabled) return@LaunchedEffect
         var last = 0L
         while (true) {
             withInfiniteAnimationFrameMillis { ms ->
@@ -741,7 +742,7 @@ fun SnowOverlay(enabled: Boolean, modifier: Modifier = Modifier) {
     val dark = MaterialTheme.colorScheme.background == InkBg
     val flakeColor = if (dark) Color.White.copy(alpha = 0.55f)
         else Color(0xFF9FB2C9).copy(alpha = 0.45f)
-    Canvas(modifier.fillMaxSize()) {
+    if (enabled) Canvas(modifier.fillMaxSize()) {
         @Suppress("UNUSED_EXPRESSION") frame // 触发重绘
         glows.forEach { g ->
             val base = Color(0xFFF2B15C)
