@@ -46,8 +46,10 @@ struct PageHeader: View {
                 .accessibilityLabel("返回")
             }
             Text(title).font(TXFont.page).foregroundColor(pal.text)
+                .lineLimit(1).minimumScaleFactor(0.7)
             if !subtitle.isEmpty {
                 Text(subtitle).font(.system(size: 15)).foregroundColor(pal.dim)
+                    .lineSpacing(3).lineLimit(2)
                     .padding(.top, 8)
             }
         }
@@ -65,10 +67,12 @@ struct SectionHead: View {
         let pal = TXPalette.resolve(scheme)
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title).font(TXFont.section).foregroundColor(pal.text)
+                .lineLimit(1).minimumScaleFactor(0.8)
             if !note.isEmpty {
                 Text(note).font(.system(size: 13)).foregroundColor(pal.dim)
+                    .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             }
-            Spacer()
+            Spacer(minLength: 8)
             if !actionLabel.isEmpty, let onAction = onAction {
                 Button(action: onAction) {
                     HStack(spacing: 2) {
@@ -78,6 +82,7 @@ struct SectionHead: View {
                     }
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(pal.accent)
+                    .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 }
                 .buttonStyle(TXPressStyle())
             }
@@ -176,7 +181,7 @@ struct PillButton: View {
                 if let icon = icon {
                     Image(systemName: icon).font(.system(size: 16, weight: .semibold))
                 }
-                Text(title)
+                Text(title).lineLimit(1)
             }
             .font(.system(size: 15, weight: .semibold))
             .foregroundColor(primary ? .white : pal.text)
@@ -344,6 +349,7 @@ struct TrackRow: View {
         Text(text)
             .font(.system(size: 10, weight: accent ? .semibold : .medium))
             .foregroundColor(accent ? pal.accent : pal.dim)
+            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, accent ? 4 : 6)
             .frame(height: 16)
             .background(accent ? Color.clear : pal.fill)
@@ -376,9 +382,9 @@ struct PlaylistGrid: View {
     var playlists: [PlaylistInfo]
     var body: some View {
         let pal = TXPalette.resolve(scheme)
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16),
-                            GridItem(.flexible(), spacing: 16),
-                            GridItem(.flexible(), spacing: 16)],
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16, alignment: .top),
+                            GridItem(.flexible(), spacing: 16, alignment: .top),
+                            GridItem(.flexible(), spacing: 16, alignment: .top)],
                   spacing: 24) {
             ForEach(playlists) { p in
                 Button { app.go(.playlist(p)) } label: {
@@ -391,6 +397,8 @@ struct PlaylistGrid: View {
                             .foregroundColor(pal.text)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: 36,
+                                   alignment: .topLeading)
                             .padding(.top, 8)
                         Text("\(p.trackCount) 首\(p.playCount > 0 ? " · \(fmtCount(p.playCount))播放" : (!p.creator.isEmpty && !p.mine ? " · \(p.creator)" : ""))")
                             .font(.system(size: 12)).foregroundColor(pal.dim)
@@ -412,9 +420,9 @@ struct AlbumGrid: View {
     var albums: [AlbumInfo]
     var body: some View {
         let pal = TXPalette.resolve(scheme)
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16),
-                            GridItem(.flexible(), spacing: 16),
-                            GridItem(.flexible(), spacing: 16)],
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16, alignment: .top),
+                            GridItem(.flexible(), spacing: 16, alignment: .top),
+                            GridItem(.flexible(), spacing: 16, alignment: .top)],
                   spacing: 24) {
             ForEach(albums) { a in
                 Button { app.go(.album(id: a.id, name: a.name)) } label: {
@@ -426,6 +434,8 @@ struct AlbumGrid: View {
                             .font(.system(size: 14, weight: .medium))
                             .foregroundColor(pal.text).lineLimit(2)
                             .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: 36,
+                                   alignment: .topLeading)
                             .padding(.top, 8)
                         Text("\(a.trackCount) 首")
                             .font(.system(size: 12)).foregroundColor(pal.dim)
@@ -613,7 +623,7 @@ struct HomeView: View {
                             Circle().fill(pal.warm).frame(width: 6, height: 6)
                             Text(line)
                                 .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(pal.warm)
+                                .foregroundColor(pal.warm).lineLimit(1)
                         }
                         .padding(.top, 4)
                     }
@@ -677,6 +687,7 @@ struct HomeView: View {
                          : "圣诞歌单 · 圣诞快乐")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundColor(.white).lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     Text("汤圆 · 苹果 · 圣诞的歌")
                         .font(.system(size: 13))
                         .foregroundColor(Color.white.opacity(0.75)).lineLimit(1)
@@ -687,6 +698,7 @@ struct HomeView: View {
                     Text("去听").font(.system(size: 14, weight: .semibold))
                 }
                 .foregroundColor(.white)
+                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .background(Color.white.opacity(0.14))
                 .clipShape(Capsule())
@@ -758,65 +770,77 @@ struct HomeView: View {
 
     private func heroCard(_ featured: Track) -> some View {
         GlassCard(corner: TX.radiusLarge) {
-            HStack(spacing: 16) {
-                Button {
-                    let idx = daily.firstIndex(where: { $0.id == featured.id }) ?? 0
-                    player.playQueue(daily, start: idx)
-                } label: {
-                    ZStack(alignment: .bottomTrailing) {
-                        CoverImage(url: featured.cover, size: 104, corner: TX.radiusCard)
-                            .shadow(color: Color.black.opacity(scheme == .dark ? 0.5 : 0.22),
-                                    radius: 14, y: 6)
-                        ZStack {
-                            Circle().fill(pal.accent).frame(width: 36, height: 36)
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 15)).foregroundColor(.white)
-                                .offset(x: 1)
-                        }
-                        .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
-                        .offset(x: -8, y: -8)
-                    }
-                }
-                .buttonStyle(TXPressStyle())
-                .accessibilityLabel("播放今日推荐 \(featured.title)")
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("今日推荐 · 共 \(daily.count) 首")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(pal.accent)
-                    Text(featured.title)
-                        .font(.system(size: 21, weight: .bold))
-                        .foregroundColor(pal.text).lineLimit(2)
-                        .padding(.top, 6)
-                    Text(featured.artist)
-                        .font(.system(size: 14)).foregroundColor(pal.dim)
-                        .lineLimit(1).padding(.top, 2)
-                    HStack(spacing: 8) {
-                        PillButton(title: "播放全部", icon: "play.fill", primary: true) {
-                            player.playQueue(daily, start: 0)
-                        }
-                        PillButton(title: "随机", icon: "shuffle") {
-                            player.playQueue(daily, start: 0, shuffle: true)
-                        }
-                        Button { heroShift += 1 } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "repeat").font(.system(size: 15))
-                                Text("换一首")
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 16) {
+                    Button {
+                        let idx = daily.firstIndex(where: { $0.id == featured.id }) ?? 0
+                        player.playQueue(daily, start: idx)
+                    } label: {
+                        ZStack(alignment: .bottomTrailing) {
+                            CoverImage(url: featured.cover, size: 104, corner: TX.radiusCard)
+                                .shadow(color: Color.black.opacity(scheme == .dark ? 0.5 : 0.22),
+                                        radius: 14, y: 6)
+                            ZStack {
+                                Circle().fill(pal.accent).frame(width: 36, height: 36)
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 15)).foregroundColor(.white)
+                                    .offset(x: 1)
                             }
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(pal.dim)
-                            .frame(height: 44).padding(.horizontal, 16)
-                            .background(pal.fill)
-                            .clipShape(Capsule())
+                            .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
+                            .offset(x: -8, y: -8)
                         }
-                        .buttonStyle(TXPressStyle())
-                        .accessibilityLabel("换一首门面曲")
                     }
-                    .padding(.top, 14)
+                    .buttonStyle(TXPressStyle())
+                    .accessibilityLabel("播放今日推荐 \(featured.title)")
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("今日推荐 · 共 \(daily.count) 首")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(pal.accent).lineLimit(1)
+                        Text(featured.title)
+                            .font(.system(size: 21, weight: .bold))
+                            .foregroundColor(pal.text).lineLimit(2)
+                            .padding(.top, 6)
+                        Text(featured.artist)
+                            .font(.system(size: 14)).foregroundColor(pal.dim)
+                            .lineLimit(1).padding(.top, 2)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                // 三键等宽整行（空间版 flex-wrap；塞进文字列会挤压截断）
+                HStack(spacing: 8) {
+                    heroButton(title: "播放全部", icon: "play.fill", primary: true) {
+                        player.playQueue(daily, start: 0)
+                    }
+                    heroButton(title: "随机播放", icon: "shuffle") {
+                        player.playQueue(daily, start: 0, shuffle: true)
+                    }
+                    heroButton(title: "换一首", icon: "repeat") {
+                        heroShift += 1
+                    }
+                }
             }
             .padding(16)
         }
+    }
+
+    private func heroButton(title: String, icon: String, primary: Bool = false,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 14, weight: .semibold))
+                Text(title).lineLimit(1)
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundColor(primary ? .white : pal.dim)
+            .frame(maxWidth: .infinity)
+            .frame(height: 44)
+            .background(primary ? pal.accent : pal.fill)
+            .clipShape(Capsule())
+            .shadow(color: primary ? pal.accent.opacity(0.32) : .clear,
+                    radius: 9, y: 3)
+        }
+        .buttonStyle(TXPressStyle())
+        .accessibilityLabel(title == "换一首" ? "换一首门面曲" : title)
     }
 
     private var loginCard: some View {
@@ -838,62 +862,65 @@ struct HomeView: View {
         let liked = myPlaylists.first
         let likedDisplay = (liked?.trackCount ?? 0) > 0
             ? (liked?.trackCount ?? 0) : auth.likedIds.count
+        // 两卡同内距/同图标/同字号/定高 76：HStack 不像 CSS grid 自动等高，
+        // 375pt 宽时文字列约 85pt，「我喜欢的音乐」完整不截断
         return HStack(spacing: 12) {
             Button {
                 if let liked = liked { app.go(.playlist(liked)) } else { app.openTab(.library) }
             } label: {
-                HStack(spacing: 10) {
+                entryCardLabel(title: "我喜欢的音乐",
+                               subtitle: "\(likedDisplay) 首红心") {
                     if let cover = liked?.cover, !cover.isEmpty {
-                        CoverImage(url: cover, size: 56, corner: TX.radiusCover)
+                        CoverImage(url: cover, size: 48, corner: TX.radiusCover)
                     } else {
                         ZStack {
                             RoundedRectangle(cornerRadius: TX.radiusCover).fill(pal.accent)
-                                .frame(width: 56, height: 56)
+                                .frame(width: 48, height: 48)
                             Image(systemName: "heart.fill")
-                                .font(.system(size: 24)).foregroundColor(.white)
+                                .font(.system(size: 22)).foregroundColor(.white)
                         }
                     }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("我喜欢的音乐")
-                            .font(.system(size: 13.5, weight: .semibold))
-                            .foregroundColor(pal.text).lineLimit(1)
-                        Text("\(likedDisplay) 首红心")
-                            .font(.system(size: 12)).foregroundColor(pal.dim).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(pal.surface)
-                .clipShape(RoundedRectangle(cornerRadius: TX.radiusLarge))
-                .shadow(color: pal.cardShadow, radius: 3, y: 1)
             }
             .buttonStyle(TXPressStyle())
+            .accessibilityLabel("打开我喜欢的音乐，共 \(likedDisplay) 首")
             Button { app.openTab(.library) } label: {
-                HStack(spacing: 12) {
+                entryCardLabel(title: "我的歌单",
+                               subtitle: "\(playlistTotal) 个已同步") {
                     ZStack {
                         RoundedRectangle(cornerRadius: TX.radiusCover).fill(pal.fill)
-                            .frame(width: 56, height: 56)
+                            .frame(width: 48, height: 48)
                         Image(systemName: "record.circle")
-                            .font(.system(size: 26)).foregroundColor(pal.dim)
+                            .font(.system(size: 24)).foregroundColor(pal.dim)
                     }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("我的歌单")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(pal.text).lineLimit(1)
-                        Text("\(playlistTotal) 个已同步")
-                            .font(.system(size: 12)).foregroundColor(pal.dim).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(pal.surface)
-                .clipShape(RoundedRectangle(cornerRadius: TX.radiusLarge))
-                .shadow(color: pal.cardShadow, radius: 3, y: 1)
             }
             .buttonStyle(TXPressStyle())
+            .accessibilityLabel("打开我的歌单，共 \(playlistTotal) 个")
         }
+    }
+
+    private func entryCardLabel<Icon: View>(title: String, subtitle: String,
+                                            @ViewBuilder icon: () -> Icon) -> some View {
+        HStack(spacing: 8) {
+            icon()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundColor(pal.text).lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Text(subtitle)
+                    .font(.system(size: 12)).foregroundColor(pal.dim)
+                    .lineLimit(1).minimumScaleFactor(0.85)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 76)
+        .background(pal.surface)
+        .clipShape(RoundedRectangle(cornerRadius: TX.radiusLarge))
+        .shadow(color: pal.cardShadow, radius: 3, y: 1)
     }
 
     private var addSongSection: some View {
@@ -1184,6 +1211,7 @@ struct SearchView: View {
                 Text(loading ? "搜索中…"
                      : searched.isEmpty ? "" : "共 \(total) 条")
                     .font(.system(size: 13)).foregroundColor(pal.dim)
+                    .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             }
 
             if kind == "song" {
@@ -1394,7 +1422,7 @@ struct FlowChips: View {
     var body: some View {
         let pal = TXPalette.resolve(scheme)
         // 简单流式：两行内用 LazyVGrid 近似（历史最多 12 条）
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 8)],
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)],
                   alignment: .leading, spacing: 8) {
             ForEach(items, id: \.self) { item in
                 Button { onTap(item) } label: {
@@ -1599,8 +1627,10 @@ struct ListHeaderView: View {
                 }
             } else {
                 Text(title).font(TXFont.page).foregroundColor(pal.text)
+                    .lineLimit(1).minimumScaleFactor(0.7)
                 if !subtitle.isEmpty {
                     Text(subtitle).font(.system(size: 15)).foregroundColor(pal.dim)
+                        .lineSpacing(3).lineLimit(2)
                         .padding(.top, 8)
                 }
             }
@@ -1712,18 +1742,16 @@ struct PlaylistDetailView: View {
 
     private var actions: some View {
         VStack(alignment: .leading, spacing: 10) {
+            PlayButtons(onPlayAll: { playAll(shuffle: false) },
+                        onShuffle: { playAll(shuffle: true) },
+                        disabled: displayed.isEmpty,
+                        playLabel: playLabel)
             HStack(spacing: 10) {
-                PlayButtons(onPlayAll: { playAll(shuffle: false) },
-                            onShuffle: { playAll(shuffle: true) },
-                            disabled: displayed.isEmpty,
-                            playLabel: playLabel)
                 if isLikedPlaylist {
                     PillButton(title: "心动模式", icon: "heart") {
                         app.startIntelligence()
                     }
                 }
-            }
-            HStack(spacing: 10) {
                 if !info.mine {
                     PillButton(title: subscribed ? "已收藏" : "收藏歌单",
                                icon: subscribed ? "star.fill" : "star",
@@ -2100,7 +2128,7 @@ struct AlbumView: View {
                 ListHeaderView(title: info?.name ?? name,
                                cover: info?.cover ?? "",
                                subtitle: subtitle)
-                HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 10) {
                     PlayButtons(onPlayAll: { player.playQueue(tracks, start: 0) },
                                 onShuffle: { player.playQueue(tracks, start: 0, shuffle: true) },
                                 disabled: tracks.isEmpty)
@@ -2269,6 +2297,8 @@ struct RecordView: View {
                                         Text("播放 \(row.1) 次")
                                             .font(.system(size: 12, weight: .medium))
                                             .foregroundColor(pal.accent)
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
                                         GeometryReader { geo in
                                             ZStack(alignment: .leading) {
                                                 Capsule().fill(pal.fill)
@@ -2588,7 +2618,7 @@ struct CollectionView: View {
                 ListHeaderView(title: app.collectionPageTitle,
                                subtitle: auth.isLoggedIn
                                    ? "\(app.collection.count) 首 · 存在这台设备里，不依赖登录"
-                                   : "登录后同步歌单、红心和每日推荐；本地收藏的 \(app.collection.count) 首也在这里")
+                                   : "登录后同步歌单、红心和每日推荐\n本地收藏的 \(app.collection.count) 首也在这里")
                 if !auth.isLoggedIn {
                     PillButton(title: "去扫码登录", primary: true) {
                         app.openTab(.settings)
@@ -2629,7 +2659,7 @@ struct FavoritesView: View {
                     PageHeader(title: app.collectionPageTitle,
                                subtitle: auth.isLoggedIn
                                    ? "\(app.collection.count) 首 · 存在这台设备里，不依赖登录"
-                                   : "登录后同步歌单、红心和每日推荐；本地收藏的 \(app.collection.count) 首也在这里")
+                                   : "登录后同步歌单、红心和每日推荐\n本地收藏的 \(app.collection.count) 首也在这里")
                     if !auth.isLoggedIn {
                         PillButton(title: "去扫码登录", primary: true) {
                             app.openTab(.settings)
@@ -2827,6 +2857,8 @@ struct SettingsView: View {
                                         Text("Lv.\(level)")
                                             .font(.system(size: 11, weight: .bold))
                                             .foregroundColor(pal.accent)
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
                                             .padding(.horizontal, 6)
                                             .frame(height: 18)
                                             .background(pal.accentSoft)
@@ -2928,7 +2960,9 @@ struct SettingsView: View {
             Text(label)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundColor(app.br == value ? pal.text : pal.dim)
-                .padding(.horizontal, 12)
+                .lineLimit(1).minimumScaleFactor(0.85)
+                .padding(.horizontal, 6)
+                .frame(maxWidth: .infinity)
                 .frame(height: 36)
                 .background(app.br == value ? pal.accentSoft : pal.fill)
                 .clipShape(Capsule())
@@ -3513,6 +3547,7 @@ struct CommentsSheet: View {
                         .foregroundColor(pal.text).lineLimit(1)
                     Text(relativeTime(comment.time))
                         .font(.system(size: 12)).foregroundColor(pal.faint)
+                        .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                     Spacer()
                     Button { Task { await toggleLike(comment) } } label: {
                         HStack(spacing: 4) {
@@ -3523,6 +3558,7 @@ struct CommentsSheet: View {
                                 .font(.system(size: 12))
                         }
                         .foregroundColor(likedIds.contains(comment.id) ? pal.accent : pal.dim)
+                        .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                         .frame(height: 32)
                         .contentShape(Rectangle())
                     }
@@ -3717,6 +3753,8 @@ struct MvView: View {
             }
             .padding(20)
         }
+        // 黑底页强制深色外观，状态栏走浅色字不隐形
+        .environment(\.colorScheme, .dark)
         .task { await load() }
         .onDisappear {
             avPlayer?.pause()

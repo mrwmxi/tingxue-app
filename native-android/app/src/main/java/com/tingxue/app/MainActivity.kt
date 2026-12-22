@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -28,9 +30,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -108,9 +118,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -156,6 +169,17 @@ import java.util.Calendar
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 沉浸式 edge-to-edge（1.0.10）：内容延伸到状态栏/导航栏后，
+        // 两栏透明且不强制对比度底色；图标深浅由 TingXueRoot 按主题、
+        // 播放页按封面背景亮度分别设置；各页用 insets 避让交互元素。
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
+            ),
+            navigationBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT,
+            ),
+        )
         PlayerController.connect(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -628,10 +652,12 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
         }
     }
 
+    // 底部悬浮条总高 + 导航栏 inset，内容预留同步增减不被遮（1.0.10）
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Box(
             Modifier.fillMaxSize()
-                .padding(bottom = if (playback.current != null) 144.dp else 72.dp)
+                .padding(bottom = (if (playback.current != null) 144.dp else 72.dp) + navBottom)
         ) {
             when {
                 artistDetail != null || artistLoading -> ArtistScreen(
@@ -839,6 +865,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
         Column(
             Modifier.align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 12.dp)
                 .padding(bottom = 8.dp),
         ) {
@@ -862,23 +889,22 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
             })
         }
 
-        toast?.let { msg ->
-            Box(
-                Modifier.fillMaxSize()
-                    .padding(bottom = if (showPlayer) 0.dp else if (playback.current != null) 152.dp else 80.dp)
-                    .padding(top = if (showPlayer) 124.dp else 0.dp),
-                contentAlignment = if (showPlayer) Alignment.TopCenter else Alignment.BottomCenter,
-            ) {
-                Text(
-                    msg,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .padding(horizontal = 24.dp)
-                        .then(frostedGlassModifier(Tx.pillShape))
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                )
-            }
+        // Toast 只占自身大小不铺满全屏挡触摸；播放页内的 Toast
+        // 在 PlayerScreen 之后单独渲染，免得被播放页盖住（1.0.10）
+        if (!showPlayer) toast?.let { msg ->
+            Text(
+                msg,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(
+                        bottom = (if (playback.current != null) 152.dp else 80.dp) + navBottom,
+                        start = 24.dp, end = 24.dp,
+                    )
+                    .then(frostedGlassModifier(Tx.pillShape))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
         }
 
         if (showPlayer && playback.current != null) {
@@ -901,6 +927,20 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                 onMv = { mvTrack = it },
             )
             SnowOverlay(snow, Modifier.fillMaxSize())
+        }
+
+        if (showPlayer) toast?.let { msg ->
+            Text(
+                msg,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 100.dp, start = 24.dp, end = 24.dp)
+                    .then(frostedGlassModifier(Tx.pillShape))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
         }
 
         if (showQueue) {
@@ -1118,7 +1158,8 @@ private fun TabCapsule(tab: Tab, onSelect: (Tab) -> Unit) {
             ) {
                 Icon(icon, contentDescription = label, tint = color,
                     modifier = Modifier.size(Tx.iconBar))
-                Text(label, fontSize = 11.sp, lineHeight = 14.sp,
+                Text(label, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     fontWeight = FontWeight.Medium, color = color)
                 Box(
                     Modifier.size(4.dp).clip(CircleShape)
@@ -1150,7 +1191,7 @@ private fun ArtistScreen(
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
         Row(
-            Modifier.padding(start = 16.dp, end = 20.dp, top = 52.dp),
+            Modifier.padding(start = 16.dp, end = 20.dp).statusBarsPadding().padding(top = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircleButton(onClick = onBack, sizeDp = 44) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(Tx.iconBar)) }
@@ -1170,8 +1211,10 @@ private fun ArtistScreen(
                 CoverImage(a.cover, 96.dp, radius = 999.dp)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(a.name, fontSize = 24.sp, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
+                    Text(a.name, fontSize = 24.sp, lineHeight = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis)
                     Text(
                         "${a.musicSize} 首歌 · ${a.albumSize} 张专辑" +
                             if (a.fans > 0) " · ${fmtCount(a.fans)} 粉丝" else "",
@@ -1251,7 +1294,7 @@ private fun AlbumScreen(
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
         Row(
-            Modifier.padding(start = 16.dp, end = 20.dp, top = 52.dp),
+            Modifier.padding(start = 16.dp, end = 20.dp).statusBarsPadding().padding(top = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircleButton(onClick = onBack, sizeDp = 44) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(Tx.iconBar)) }
@@ -1274,10 +1317,12 @@ private fun AlbumScreen(
                 Column(Modifier.weight(1f)) {
                     Text(al.name, fontSize = 22.sp, lineHeight = 28.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface, maxLines = 3)
+                        color = MaterialTheme.colorScheme.onSurface, maxLines = 3,
+                        overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(6.dp))
                     Text(
                         al.artist, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.pressClickable(enabled = al.artistId > 0) { onArtist(al.artistId) },
                     )
@@ -1370,7 +1415,16 @@ private fun SectionHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        if (action != null && onAction == null) {
+            // 纯备注（「按你的口味」「N 首」等，照空间版 SectionHead note）：
+            // 此前无 onAction 时整段不显示，备注凭空消失（1.0.10 修）
+            Spacer(Modifier.width(12.dp))
+            Text(action, fontSize = 13.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (action != null && onAction != null) {
             Row(
                 Modifier.clip(Tx.pillShape).pressClickable { onAction() }
@@ -1510,7 +1564,7 @@ private fun TrackMenuSheet(
 @Composable
 private fun MenuRow(label: String, danger: Boolean = false, onClick: () -> Unit) {
     Text(
-        label, fontSize = 15.sp,
+        label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         color = if (danger) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxWidth().pressRowClickable { onClick() }
@@ -1545,7 +1599,9 @@ private fun CommentsSheet(
             Modifier.fillMaxHeight(0.85f).padding(horizontal = 20.dp).padding(bottom = 20.dp)
         ) {
             Text("《${track.title}》的评论", fontSize = 17.sp,
-                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                fontWeight = FontWeight.Bold, maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface)
             Text(
                 data?.let { "共 ${it.total} 条" } ?: "加载中…",
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1628,6 +1684,7 @@ private fun CommentRow(c: SongComment, canLike: Boolean, onLike: (Boolean) -> Un
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(c.nickname, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface)
             Text(c.content, fontSize = 14.sp, lineHeight = 20.sp,
                 color = MaterialTheme.colorScheme.onSurface)
@@ -1641,6 +1698,7 @@ private fun CommentRow(c: SongComment, canLike: Boolean, onLike: (Boolean) -> Un
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Spacer(Modifier.width(8.dp))
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.pressClickable(enabled = canLike) {
@@ -1783,7 +1841,7 @@ private fun HomeScreen(
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Column(Modifier.padding(horizontal = 20.dp)) {
-            Spacer(Modifier.height(52.dp))
+            Spacer(Modifier.height(24.dp).statusBarsPadding())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SnowflakeMark(Modifier.size(Tx.iconBar))
                 Spacer(Modifier.width(10.dp))
@@ -1791,13 +1849,17 @@ private fun HomeScreen(
                     Text(
                         fest.todayGreeting ?: "Hi，${greetingWord()}",
                         fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight(750),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         dateLine(profile?.nickname),
-                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp, lineHeight = 18.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Spacer(Modifier.width(12.dp))
                 AvatarCircle(profile?.avatar ?: "", sizeDp = 40, onClick = onAvatar)
             }
             val warmLine = fest.todaySub ?: fest.countdown
@@ -1806,7 +1868,8 @@ private fun HomeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(warm))
                     Spacer(Modifier.width(8.dp))
-                    Text(warmLine, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = warm)
+                    Text(warmLine, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = warm,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             playback.current?.let { cur ->
@@ -1838,6 +1901,7 @@ private fun HomeScreen(
                     modifier = Modifier.size(Tx.iconMd))
                 Spacer(Modifier.width(10.dp))
                 Text("搜歌曲、歌单、歌手、专辑…", fontSize = 15.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
@@ -1867,6 +1931,7 @@ private fun HomeScreen(
                             Text("圣诞歌单", fontSize = 17.sp, fontWeight = FontWeight.Bold,
                                 color = Color.White)
                             Text("汤圆 · 苹果 · 圣诞的歌", fontSize = 13.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 color = Color.White.copy(alpha = 0.75f))
                         }
                         Box(
@@ -1883,7 +1948,10 @@ private fun HomeScreen(
             }
 
             Spacer(Modifier.height(20.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 QuickCard(Icons.Outlined.CalendarMonth, "每日推荐", "今天的歌单",
                     Modifier.weight(1f), onDailyCard)
                 QuickCard(Icons.Outlined.Radio, "私人 FM", "一直播下去",
@@ -1985,7 +2053,10 @@ private fun HomeScreen(
 
             if (profile != null) {
                 Spacer(Modifier.height(24.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    Modifier.height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     val likedPl = playlists.firstOrNull { it.isLiked }
                     EntryCard(
                         title = "我喜欢的音乐",
@@ -2145,6 +2216,41 @@ private fun parseSongId(text: String): String? {
     return null
 }
 
+/**
+ * 单行自适应字号文字（1.0.10）：先按上限字号实测宽度，装不下就等比
+ * 缩小字号（下限兜底 + 省略号），保证短标题完整显示不截断——
+ * 入口卡「我喜欢的音乐」在窄屏/大字体下此前被截成「我喜欢…」。
+ * availDp 为文字可用宽度（dp），由调用方按版式算好传入。
+ */
+@Composable
+private fun FitText(
+    text: String,
+    availDp: Float,
+    maxSp: Float,
+    minSp: Float,
+    fontWeight: FontWeight,
+    color: Color,
+) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val fontScale = density.fontScale
+    val sizeSp = remember(text, availDp, maxSp, minSp, fontScale) {
+        val measuredPx = measurer.measure(
+            text,
+            TextStyle(fontSize = maxSp.sp, fontWeight = fontWeight),
+            maxLines = 1,
+        ).size.width
+        val availPx = availDp * density.density
+        if (measuredPx <= availPx || measuredPx == 0) maxSp
+        else (maxSp * availPx / measuredPx).coerceAtLeast(minSp)
+    }
+    Text(
+        text, fontSize = sizeSp.sp, lineHeight = (sizeSp * 1.3f).sp,
+        fontWeight = fontWeight, maxLines = 1,
+        overflow = TextOverflow.Ellipsis, color = color,
+    )
+}
+
 @Composable
 private fun QuickCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -2153,13 +2259,17 @@ private fun QuickCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    // 四卡等分：卡宽 = (屏宽 - 页边距 40 - 间距 30) / 4，文字区再减左右内边距
+    val screenW = LocalConfiguration.current.screenWidthDp.toFloat()
+    val textAvail = ((screenW - 70f) / 4f - 8f).coerceAtLeast(40f)
     Column(
-        modifier.shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusCard), clip = false)
+        modifier.fillMaxHeight().shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusCard), clip = false)
             .clip(RoundedCornerShape(Tx.radiusCard))
             .background(MaterialTheme.colorScheme.surface)
             .pressClickable { onClick() }
-            .padding(vertical = 14.dp, horizontal = 6.dp),
+            .padding(vertical = 14.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Box(
             Modifier.size(40.dp).clip(CircleShape)
@@ -2170,9 +2280,11 @@ private fun QuickCard(
                 tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Tx.iconBar))
         }
         Spacer(Modifier.height(8.dp))
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+        FitText(label, textAvail, maxSp = 13f, minSp = 10.5f,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface)
-        Text(sub, fontSize = 11.sp, maxLines = 1,
+        FitText(sub, textAvail, maxSp = 11f, minSp = 9.5f,
+            fontWeight = FontWeight.Normal,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -2186,17 +2298,24 @@ private fun EntryCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    // 照空间版入口卡（p-3 / gap-2.5 / 标题 13.5 nowrap）收窄一档适配手机：
+    // 内边距 12、图块 44、间距 10，标题上限 14sp 自适应缩小保完整，
+    // 副文案单行自适应不折行孤字（1.0.10 修「我喜欢…」截断+不等高）。
+    // 两卡等分：卡宽 = (屏宽 - 页边距 40 - 间距 12) / 2
+    val screenW = LocalConfiguration.current.screenWidthDp.toFloat()
+    val textAvail = ((screenW - 52f) / 2f - 24f - 44f - 10f).coerceAtLeast(48f)
     Row(
-        modifier.shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusCard), clip = false)
+        modifier.fillMaxHeight().heightIn(min = 76.dp)
+            .shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusCard), clip = false)
             .clip(RoundedCornerShape(Tx.radiusCard))
             .background(MaterialTheme.colorScheme.surface)
             .pressClickable { onClick() }
-            .padding(14.dp),
+            .padding(horizontal = 12.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (heartTile) {
             Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(Tx.radiusCover))
+                Modifier.size(44.dp).clip(RoundedCornerShape(Tx.radiusCover))
                     .background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2204,13 +2323,17 @@ private fun EntryCard(
                     tint = Color.White, modifier = Modifier.size(24.dp))
             }
         } else {
-            CoverImage(cover, 48.dp, radius = Tx.radiusCover)
+            CoverImage(cover, 44.dp, radius = Tx.radiusCover)
         }
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
-            Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            FitText(title, textAvail, maxSp = 14f, minSp = 11f,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(2.dp))
+            FitText(sub, textAvail, maxSp = 12f, minSp = 10f,
+                fontWeight = FontWeight.Normal,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -2236,7 +2359,7 @@ private fun CollectionScreen(
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(
-            Modifier.padding(start = 16.dp, end = 20.dp, top = 52.dp),
+            Modifier.padding(start = 16.dp, end = 20.dp).statusBarsPadding().padding(top = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircleButton(onClick = onBack, sizeDp = 44) {
@@ -2248,7 +2371,7 @@ private fun CollectionScreen(
             Text(state.title, fontSize = 28.sp, lineHeight = 34.sp,
                 fontWeight = FontWeight(750), color = MaterialTheme.colorScheme.onSurface)
             if (state.subtitle.isNotEmpty()) {
-                Text(state.subtitle, fontSize = 13.sp,
+                Text(state.subtitle, fontSize = 13.sp, lineHeight = 18.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (state.kind == "record") {
@@ -2321,7 +2444,8 @@ private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> U
                     .padding(horizontal = 18.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, fontSize = 14.sp,
+                Text(label, fontSize = 14.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (i == selected) MaterialTheme.colorScheme.onSurface
                         else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2354,7 +2478,7 @@ private fun ChristmasListScreen(
                         listOf(Color(0xFF173D2A), Color(0xFF1D5240), Color(0xFF5C2320))
                     )
                 )
-                .padding(start = 16.dp, end = 20.dp, top = 52.dp, bottom = 24.dp)
+                .padding(start = 16.dp, end = 20.dp, bottom = 24.dp).statusBarsPadding().padding(top = 24.dp)
         ) {
             Column {
                 CircleButton(onClick = onBack, sizeDp = 44) {
@@ -2449,7 +2573,7 @@ private fun SearchScreen(
 ) {
     var showSuggest by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Spacer(Modifier.height(52.dp))
+        Spacer(Modifier.height(24.dp).statusBarsPadding())
         PageHeader("搜索", "", profile?.avatar ?: "", onAvatar)
         Spacer(Modifier.height(16.dp))
         Column(Modifier.padding(horizontal = 20.dp)) {
@@ -2468,6 +2592,7 @@ private fun SearchScreen(
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) {
                         Text("歌名、歌手、歌单、专辑…", fontSize = 15.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     BasicTextField(
@@ -2615,13 +2740,14 @@ private fun SearchScreen(
                             ) {
                                 CoverImage(a.cover, 48.dp, radius = 999.dp)
                                 Spacer(Modifier.width(14.dp))
-                                Column {
+                                Column(Modifier.weight(1f)) {
                                     Text(a.name, fontSize = 15.sp,
                                         fontWeight = FontWeight.Medium, maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         color = MaterialTheme.colorScheme.onSurface)
                                     Text("${a.musicSize} 首歌 · ${a.albumSize} 张专辑",
-                                        fontSize = 13.sp,
+                                        fontSize = 13.sp, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -2722,6 +2848,7 @@ private fun SourceChip(label: String, selected: Boolean, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface)
     }
 }
@@ -2742,7 +2869,8 @@ private fun FlowChips(items: List<String>, onClick: (String) -> Unit) {
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(s, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+                Text(s, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface)
             }
         }
     }
@@ -2795,7 +2923,7 @@ private fun PlaylistsScreen(
             it.creator.contains(q.trim(), ignoreCase = true)
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Spacer(Modifier.height(52.dp))
+        Spacer(Modifier.height(24.dp).statusBarsPadding())
         PageHeader("我的歌单", "", profile?.avatar ?: "", onAvatar)
         Column(Modifier.padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(16.dp))
@@ -2942,7 +3070,7 @@ private fun PlaylistDetailScreen(
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(
-            Modifier.padding(start = 16.dp, end = 20.dp, top = 52.dp),
+            Modifier.padding(start = 16.dp, end = 20.dp).statusBarsPadding().padding(top = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CircleButton(onClick = onBack, sizeDp = 44) {
@@ -2972,7 +3100,8 @@ private fun PlaylistDetailScreen(
                             playlist.playCount.takeIf { it > 0 }?.let { "${fmtCount(it)} 播放" },
                             playlist.creator.takeIf { it.isNotEmpty() },
                         ).joinToString(" · "),
-                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp, lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (playlist.description.isNotBlank()) {
                         Spacer(Modifier.height(6.dp))
@@ -3190,21 +3319,26 @@ private fun FavoritesScreen(
 ) {
     val liked = playlists.firstOrNull { it.isLiked }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Spacer(Modifier.height(52.dp))
+        Spacer(Modifier.height(24.dp).statusBarsPadding())
         PageHeader(
             collectionTitle(profile),
+            // 显式两行自然断行（1.0.10）：此前一整句在雪花标前硬折，
+            // 尾巴「赖登录」孤行；两行都短于标题列宽，不贴右上角标。
             if (profile == null)
-                "登录后同步红心和歌单 · 本地收藏 ${collectionTracks.size} 首，不依赖登录"
-            else "${collectionTracks.size} 首 · 存在这台手机里，不依赖登录",
+                "登录后同步红心和歌单\n本地收藏 ${collectionTracks.size} 首，不依赖登录"
+            else "本地收藏 ${collectionTracks.size} 首\n存在这台手机里，不依赖登录",
             profile?.avatar ?: "", onAvatar,
         )
         Column(Modifier.padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                Modifier.height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 EntryCard(
                     title = "我喜欢的音乐",
                     sub = when {
-                        profile == null -> "登录后同步红心"
+                        profile == null -> "登录同步红心"
                         liked != null -> "${liked.trackCount} 首红心"
                         else -> "同步中…"
                     },
@@ -3341,6 +3475,8 @@ private fun DownloadsScreen(
                     track = track,
                     isCurrent = playback.current?.key == track.key,
                     hideMeta = true,
+                    // 给叠加的大小+删除钮留位，长歌名不再伸到按钮底下
+                    endReserve = 88.dp,
                     onPlay = { onPlay(downloadedTracks, track) },
                 )
                 Row(
@@ -3508,7 +3644,7 @@ private fun SettingsScreen(
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Spacer(Modifier.height(52.dp))
+        Spacer(Modifier.height(24.dp).statusBarsPadding())
         PageHeader("设置", "", profile?.avatar ?: "", {})
         Column(Modifier.padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(20.dp))
@@ -3539,7 +3675,9 @@ private fun SettingsScreen(
                                 }
                             }
                         }
+                        Spacer(Modifier.width(8.dp))
                         Text("退出登录", fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                            maxLines = 1,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.pressClickable { onLogout() }.padding(8.dp))
                     }
@@ -3596,9 +3734,9 @@ private fun SettingsScreen(
                 options.forEachIndexed { i, (value, label) ->
                     if (i > 0) SettingsDivider()
                     Row(
-                        Modifier.fillMaxWidth().height(52.dp)
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             .pressRowClickable { onBrChange(value) }
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(label, fontSize = 15.sp,
@@ -3653,9 +3791,9 @@ private fun SettingsScreen(
                 }
                 SettingsDivider()
                 Row(
-                    Modifier.fillMaxWidth().height(56.dp)
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp)
                         .pressRowClickable { onOpenDownloads() }
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -3664,7 +3802,8 @@ private fun SettingsScreen(
                         Text(
                             if (downloadCount > 0) "已下载 $downloadCount 首 · ${fmtSize(downloadSize)}"
                             else "手机里的歌和下载的歌都在收藏页",
-                            fontSize = 12.sp,
+                            fontSize = 12.sp, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -3680,8 +3819,8 @@ private fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SnowflakeMark(Modifier.size(28.dp))
                         Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text("听雪 1.0.7", fontSize = 15.sp,
+                        Column(Modifier.weight(1f)) {
+                            Text("听雪 1.0.10", fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface)
                             Text("只播公开与账号有权播放的内容，不解锁 VIP",
@@ -3748,17 +3887,20 @@ private fun SwitchRow(
     onChange: (Boolean) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
             if (sub.isNotEmpty()) {
-                Text(sub, fontSize = 12.sp, maxLines = 1,
+                // 窄屏/大字体下允许两行完整显示，不再单行截断（1.0.10）
+                Text(sub, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        Spacer(Modifier.width(12.dp))
         TxSwitch(checked = checked, onCheckedChange = onChange)
     }
 }

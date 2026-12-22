@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -204,6 +205,7 @@ fun PillButton(
             }
             Text(
                 label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (filled) Color.White else MaterialTheme.colorScheme.onSurface,
             )
         }
@@ -229,6 +231,7 @@ fun TxTextButton(
     ) {
         Text(
             label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = if (primary) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -371,6 +374,9 @@ fun TrackRow(
     hideMeta: Boolean = false,
     index: Int = -1,
     hearted: Boolean = false,
+    // 行尾有外部叠加控件（如下载页的大小+删除钮）时预留宽度，
+    // 免得歌名/歌手省略号区域伸到叠加控件底下被盖住（1.0.10）
+    endReserve: androidx.compose.ui.unit.Dp = 0.dp,
     onPlay: () -> Unit,
     onDownload: (() -> Unit)? = null,
     onAddNext: (() -> Unit)? = null,
@@ -383,7 +389,7 @@ fun TrackRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(60.dp)
+            .heightIn(min = 60.dp)
             .padding(horizontal = 20.dp)
             .clip(RoundedCornerShape(if (isCurrent) 12.dp else 0.dp))
             .background(
@@ -498,6 +504,7 @@ fun TrackRow(
                 }
             }
         }
+        if (endReserve > 0.dp) Spacer(Modifier.width(endReserve))
     }
     // hairline（0.5.dp 极淡，空间版 divide-y 同款观感）
     Box(
@@ -540,9 +547,9 @@ fun Vinyl(
         label = "breath",
     )
     val glowAlpha = if (playing) 0.34f * breath else 0.16f
-    // 唱针角度：播放落针，暂停抬起
+    // 唱针角度照空间版：播放 rotate(23deg) 落针，暂停 rotate(3deg) 抬起靠边
     val armAngle by animateFloatAsState(
-        targetValue = if (playing) 0f else -26f,
+        targetValue = if (playing) 23f else 3f,
         animationSpec = tween(650),
         label = "tonearm",
     )
@@ -573,7 +580,7 @@ fun Vinyl(
                 .graphicsLayer { rotationZ = rotation.value % 360f },
             contentAlignment = Alignment.Center,
         ) {
-            listOf(0.92f, 0.82f, 0.72f).forEach { f ->
+            listOf(0.94f, 0.88f, 0.82f, 0.76f, 0.70f).forEach { f ->
                 Box(
                     Modifier.fillMaxSize(f).clip(CircleShape)
                         .border(1.dp, Color.White.copy(alpha = 0.07f), CircleShape)
@@ -603,45 +610,73 @@ fun Vinyl(
                     )
                 }
             }
+            // 中心轴点照空间版：深色小圆 + 白环（此前玫红环显眼得像靶心）
             Box(
-                Modifier.size(14.dp).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.background)
-                    .border(2.dp, Rose, CircleShape)
+                Modifier.fillMaxSize(0.035f).clip(CircleShape)
+                    .background(Color(0xFF0C0D10))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.25f), CircleShape)
             )
         }
-        // 唱针：右上支点，针臂落到唱片纹路上
+        // 唱针照空间版几何：右上支点座（金属圆），针臂长约盘高 54%，
+        // 末端针头块斜置 + 红点；播放转 23° 落到盘面，暂停 3° 靠边。
         Canvas(Modifier.fillMaxSize()) {
-            val pivot = Offset(size.width * 0.88f, size.height * 0.10f)
-            val needle = Offset(size.width * 0.68f, size.height * 0.34f)
+            val pivot = Offset(size.width * 0.90f, size.height * 0.045f)
+            val armEnd = Offset(size.width * 0.90f, size.height * 0.585f)
             withTransform({ rotate(armAngle, pivot) }) {
+                // 针臂（银灰，带柔影感的双层线）
                 drawLine(
-                    color = Color(0xFFD8CBD6),
-                    start = pivot,
-                    end = needle,
-                    strokeWidth = size.minDimension * 0.016f,
+                    color = Color.Black.copy(alpha = 0.35f),
+                    start = pivot + Offset(2f, 3f), end = armEnd + Offset(2f, 3f),
+                    strokeWidth = size.minDimension * 0.017f,
                     cap = StrokeCap.Round,
                 )
-                // 针头
+                drawLine(
+                    color = Color(0xFFB9BEC9),
+                    start = pivot, end = armEnd,
+                    strokeWidth = size.minDimension * 0.017f,
+                    cap = StrokeCap.Round,
+                )
+                // 针头块：末端斜置深灰小块 + 红色针点
+                withTransform({ rotate(-26f, armEnd) }) {
+                    drawRoundRect(
+                        color = Color(0xFF3A3F4A),
+                        topLeft = Offset(
+                            armEnd.x - size.minDimension * 0.022f,
+                            armEnd.y - size.minDimension * 0.01f,
+                        ),
+                        size = androidx.compose.ui.geometry.Size(
+                            size.minDimension * 0.044f,
+                            size.minDimension * 0.12f,
+                        ),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                            size.minDimension * 0.014f,
+                        ),
+                    )
+                }
                 drawCircle(
-                    color = Rose,
-                    radius = size.minDimension * 0.022f,
-                    center = needle,
+                    color = XmasRed,
+                    radius = size.minDimension * 0.011f,
+                    center = armEnd + Offset(
+                        -size.minDimension * 0.018f, size.minDimension * 0.085f,
+                    ),
                 )
             }
-            // 支点座
+            // 支点座：金属圆 + 深色中心
             drawCircle(
-                color = Color(0xFF2A2030),
-                radius = size.minDimension * 0.045f,
+                color = Color.Black.copy(alpha = 0.30f),
+                radius = size.minDimension * 0.046f,
+                center = pivot + Offset(0f, 3f),
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color(0xFFF4F4F6), Color(0xFF9AA0AB)),
+                    center = pivot, radius = size.minDimension * 0.046f,
+                ),
+                radius = size.minDimension * 0.046f,
                 center = pivot,
             )
             drawCircle(
-                color = Rose,
-                radius = size.minDimension * 0.045f,
-                center = pivot,
-                style = Stroke(width = size.minDimension * 0.008f),
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.85f),
+                color = Color(0xFF3A3F4A),
                 radius = size.minDimension * 0.014f,
                 center = pivot,
             )
@@ -1082,15 +1117,23 @@ fun PageHeader(title: String, subtitle: String, avatar: String, onAvatar: () -> 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 28.sp, lineHeight = 33.6.sp, fontWeight = FontWeight(750))
+            Text(
+                title, fontSize = 28.sp, lineHeight = 33.6.sp,
+                fontWeight = FontWeight(750),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
             if (subtitle.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    subtitle, fontSize = 13.sp,
+                    subtitle, fontSize = 13.sp, lineHeight = 18.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
+        // 与右侧头像/雪花标留 12dp 间隔，副标题再长也不贴标（1.0.10，
+        // 此前无间隔，收藏页副标题顶到雪花标且断行孤行）
+        Spacer(Modifier.width(12.dp))
         AvatarCircle(avatar, sizeDp = 44, onClick = onAvatar)
     }
 }

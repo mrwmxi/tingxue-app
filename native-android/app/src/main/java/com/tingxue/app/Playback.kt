@@ -50,6 +50,16 @@ object Commands {
     const val SET_RATE = "com.tingxue.SET_RATE"
     const val SET_SLEEP = "com.tingxue.SET_SLEEP"
     const val APPEND_QUEUE = "com.tingxue.APPEND_QUEUE"
+    // 播放控制也走自定义命令直达服务里的 ExoPlayer（1.0.10）：
+    // 此前 toggle 靠 MediaController.isPlaying 判断，而 QueuePlayer
+    // 伪造队列计数/下标与 Exo 单曲 timeline 不一致，controller 状态
+    // 可能恒为未播放，点暂停只会反复 play() 没反应。
+    const val TOGGLE = "com.tingxue.TOGGLE"
+    const val PLAY = "com.tingxue.PLAY"
+    const val PAUSE = "com.tingxue.PAUSE"
+    const val NEXT = "com.tingxue.NEXT"
+    const val PREVIOUS = "com.tingxue.PREVIOUS"
+    const val SEEK = "com.tingxue.SEEK"
 }
 
 /** UI 侧控制器：通过 MediaController 连 PlaybackService，标准播放控制 + 自定义队列命令。 */
@@ -57,17 +67,29 @@ object PlayerController {
     private var future: ListenableFuture<MediaController>? = null
     @Volatile private var controller: MediaController? = null
     private val pending = mutableListOf<(MediaController) -> Unit>()
+    private var appContext: Context? = null
 
     fun connect(context: Context) {
+        appContext = context.applicationContext
         if (future != null) return
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        future = MediaController.Builder(context.applicationContext, token).buildAsync().also { f ->
+        future = MediaController.Builder(context.applicationContext, token)
+            .setListener(object : MediaController.Listener {
+                override fun onDisconnected(controller: MediaController) {
+                    // 断开后清掉缓存并重连，否则后续命令全进 pending 石沉大海
+                    this@PlayerController.controller = null
+                    future = null
+                    appContext?.let { connect(it) }
+                }
+            })
+            .buildAsync().also { f ->
             f.addListener({
                 try {
                     controller = f.get()
                     val actions = pending.toList(); pending.clear()
                     actions.forEach { it(controller!!) }
                 } catch (e: Exception) {
+                    future = null
                     PlaybackState.update { it.copy(error = "播放服务连接失败：${e.message}") }
                 }
             }, MoreExecutors.directExecutor())
@@ -123,10 +145,10 @@ object PlayerController {
     /** mins: 0=关，-1=播完这首，其余=分钟数（空间版睡眠定时）。 */
     fun setSleep(mins: Int) = send(Commands.SET_SLEEP, Bundle().apply { putInt("mins", mins) })
 
-    fun toggle() = withController { c -> if (c.isPlaying) c.pause() else c.play() }
-    fun play() = withController { it.play() }
-    fun pause() = withController { it.pause() }
-    fun next() = withController { it.seekToNext() }
-    fun previous() = withController { it.seekToPrevious() }
-    fun seekTo(ms: Long) = withController { it.seekTo(ms) }
+    fun toggle() = send(Commands.TOGGLE)
+    fun play() = send(Commands.PLAY)
+    fun pause() = send(Commands.PAUSE)
+    fun next() = send(Commands.NEXT)
+    fun previous() = send(Commands.PREVIOUS)
+    fun seekTo(ms: Long) = send(Commands.SEEK, Bundle().apply { putLong("ms", ms) })
 }

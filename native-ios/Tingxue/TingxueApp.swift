@@ -382,8 +382,9 @@ struct RootView: View {
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(pal.barBg)
                         .background(.ultraThinMaterial)
-                        .clipShape(Capsule())
-                        .overlay(Capsule().stroke(pal.border, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 20))
+                        .overlay(RoundedRectangle(cornerRadius: 20)
+                            .stroke(pal.border, lineWidth: 1))
                         .shadow(color: Color.black.opacity(0.25), radius: 18, y: 6)
                         .padding(.horizontal, 24)
                         .padding(.bottom, 152)
@@ -393,7 +394,8 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: app.toastMessage)
-        .sheet(isPresented: $showNowPlaying) {
+        // 全屏呈现：氛围底铺满状态栏下沉浸（顶栏下拉/关闭键收起）
+        .fullScreenCover(isPresented: $showNowPlaying) {
             NowPlayingView(startLyrics: nowPlayingLyrics,
                            onClose: { showNowPlaying = false })
                 .id(nowPlayingLyrics)
@@ -486,7 +488,7 @@ struct RootView: View {
                         if active {
                             Circle().fill(pal.accent)
                                 .frame(width: 4, height: 4)
-                                .padding(.bottom, 6)
+                                .padding(.bottom, 3)
                         }
                     }
                     .foregroundColor(active ? pal.accent : pal.dim)
@@ -537,6 +539,7 @@ struct MiniPlayerBar: View {
                         Text(player.current?.artist ?? "点一首歌开始播放")
                             .font(TXFont.sub).foregroundColor(pal.dim).lineLimit(1)
                     }
+                    .layoutPriority(-1)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 4).padding(.vertical, 4)

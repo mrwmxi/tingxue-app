@@ -402,11 +402,10 @@ class PlaybackService : MediaSessionService() {
         override fun seekToPreviousMediaItem() = previous()
         override fun hasNextMediaItem() = queue.size > 1
         override fun hasPreviousMediaItem() = queue.size > 1
-        override fun getCurrentMediaItemIndex() = index.coerceAtLeast(0)
-        override fun getMediaItemCount() = queue.size.coerceAtLeast(super.getMediaItemCount())
-        override fun getNextMediaItemIndex() = if (queue.isEmpty()) C.INDEX_UNSET else nextIndex()
-        override fun getPreviousMediaItemIndex() =
-            if (queue.isEmpty()) C.INDEX_UNSET else (index - 1 + queue.size) % queue.size
+        // 不再伪造 getMediaItemCount/getCurrentMediaItemIndex 等下标：
+        // Exo 实际只有单曲 timeline，伪造的队列下标会让 MediaSession
+        // 同步给 controller 的状态自相矛盾（暂停键无反应嫌疑之一，
+        // 1.0.10 移除；队列上下曲仍由 seek 覆写走队列逻辑）
     }
 
     private inner class SessionCallback : MediaSession.Callback {
@@ -426,6 +425,12 @@ class PlaybackService : MediaSessionService() {
                 .add(SessionCommand(Commands.SET_SLEEP, Bundle.EMPTY))
                 .add(SessionCommand(Commands.SET_RATE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.MOVE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.TOGGLE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.PLAY, Bundle.EMPTY))
+                .add(SessionCommand(Commands.PAUSE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.NEXT, Bundle.EMPTY))
+                .add(SessionCommand(Commands.PREVIOUS, Bundle.EMPTY))
+                .add(SessionCommand(Commands.SEEK, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(sessionCommands)
@@ -463,6 +468,24 @@ class PlaybackService : MediaSessionService() {
                     appendQueue((0 until arr.length()).map { Track.fromJson(arr.getJSONObject(it)) })
                 }
                 Commands.MOVE -> move(args.getInt("from", -1), args.getInt("to", -1))
+                Commands.TOGGLE -> {
+                    // 以 playWhenReady 为准：缓冲中 isPlaying=false 但
+                    // 用户点暂停应取消播放意图，不能误判成继续 play
+                    if (exo.playWhenReady) exo.pause()
+                    else {
+                        if (exo.playbackState == Player.STATE_ENDED) exo.seekTo(0)
+                        exo.play()
+                    }
+                    publish()
+                }
+                Commands.PLAY -> {
+                    if (exo.playbackState == Player.STATE_ENDED) exo.seekTo(0)
+                    exo.play(); publish()
+                }
+                Commands.PAUSE -> { exo.pause(); publish() }
+                Commands.NEXT -> next()
+                Commands.PREVIOUS -> previous()
+                Commands.SEEK -> { exo.seekTo(args.getLong("ms", 0).coerceAtLeast(0)); publish() }
                 Commands.SET_RATE -> setRate(args.getFloat("rate", 1f))
                 Commands.SET_SLEEP -> setSleep(args.getInt("mins", 0))
             }

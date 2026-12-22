@@ -183,7 +183,7 @@ struct LoginView: View {
                                 UIApplication.shared.open(url)
                             }
                         } label: {
-                            Text("打开登录链接")
+                            Text("打开登录链接").lineLimit(1)
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundColor(.white)
                                 .frame(maxWidth: .infinity).frame(height: 44)
@@ -193,6 +193,7 @@ struct LoginView: View {
                         HStack(spacing: 8) {
                             Button { Task { await manualCheck() } } label: {
                                 Text(checking ? "检查中…" : "我已授权，检查状态")
+                                    .lineLimit(1).minimumScaleFactor(0.85)
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundColor(pal.accent)
                                     .frame(maxWidth: .infinity).frame(height: 44)
@@ -200,7 +201,7 @@ struct LoginView: View {
                             }
                             .buttonStyle(TXPressStyle()).disabled(checking || currentKey.isEmpty)
                             Button { Task { await start() } } label: {
-                                Text(busy ? "生成中…" : "刷新二维码")
+                                Text(busy ? "生成中…" : "刷新二维码").lineLimit(1)
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundColor(pal.text)
                                     .frame(maxWidth: .infinity).frame(height: 44)

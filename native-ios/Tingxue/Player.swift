@@ -68,6 +68,7 @@ final class Player: ObservableObject {
     private var consecutiveFailures = 0
     private var artworkCache: [String: UIImage] = [:]
     private var playToken = 0  // 防快速切歌时旧解析结果串话
+    private var wantsPlay = true  // 加载解析中点暂停，解析完不能又自动播
 
     init() {
         // 队列/当前/模式/倍速/进度恢复（照空间版 xy-queue 等，暂停态恢复）
@@ -178,6 +179,7 @@ final class Player: ObservableObject {
 
     func playCurrent() {
         guard let track = current else { return }
+        wantsPlay = true
         persistQueue()
         playToken += 1
         let token = playToken
@@ -215,9 +217,15 @@ final class Player: ObservableObject {
                     avPlayer.seek(to: CMTime(seconds: at, preferredTimescale: 600)) { _ in }
                     currentTime = at
                 }
-                avPlayer.play()
-                avPlayer.rate = Float(rate)
-                isPlaying = true
+                if wantsPlay {
+                    avPlayer.play()
+                    avPlayer.rate = Float(rate)
+                    isPlaying = true
+                } else {
+                    // 解析期间用户点了暂停：装好曲目但停住
+                    avPlayer.pause()
+                    isPlaying = false
+                }
                 onPlayed?(track)
                 isLoading = false
                 // 注意：不在这里清连败计数。流地址失效是异步 .failed，
@@ -264,7 +272,7 @@ final class Player: ObservableObject {
         onError?(message)
         consecutiveFailures += 1
         // 跳下一首，但连败不超过队列长度，避免整列不可播时死循环
-        if queue.count > 1, consecutiveFailures < queue.count {
+        if wantsPlay, queue.count > 1, consecutiveFailures < queue.count {
             index = (index + 1) % queue.count
             playCurrent()
         } else {
@@ -283,6 +291,7 @@ final class Player: ObservableObject {
 
     func resume() {
         guard current != nil else { return }
+        wantsPlay = true
         if avPlayer.currentItem == nil {
             playCurrent()
             return
@@ -295,6 +304,7 @@ final class Player: ObservableObject {
     }
 
     func pause() {
+        wantsPlay = false
         avPlayer.pause()
         isPlaying = false
         updateNowPlaying()

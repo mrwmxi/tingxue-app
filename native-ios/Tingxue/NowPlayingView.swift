@@ -1,10 +1,11 @@
 import SwiftUI
 import UIKit
 
-// 播放页对齐 App.tsx FullPlayer：封面模糊氛围底、player-glass 控件、
-// 封面 min(80vw,342) 圆角 28、标题 22 extrabold、歌词预览卡、
-// seek 轨道 4 thumb 15、播放键 64 play-core 渐变、次级按钮行
-// （评论/相似/MV/音质/海报/倍速/睡眠）。
+// 播放页对齐 App.tsx FullPlayer（移动端数值）：氛围底封面 blur+veil 渐变、
+// 顶栏 px12、内容 px24、黑胶 min(80vw,342) 在剩余高度里居中、
+// 标题块 min(88vw,360) pt12、歌词条 mt12 圆角20、控制 deck px24：
+// seek 轨道4 thumb15、控制键居中簇（44/48/64/48/44 gap4）、
+// 次级行 icon20+label11 gap3。背景与全 App 同 bg 融为一体。
 
 struct NowPlayingView: View {
     @EnvironmentObject var app: AppState
@@ -45,7 +46,7 @@ struct NowPlayingView: View {
                         TXEmptyView(text: "还没有在播的歌，点一首歌开始播放")
                         Spacer()
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 12)
                     .padding(.top, 12)
                 }
                 if app.snowOn {
@@ -78,14 +79,22 @@ struct NowPlayingView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .scaleEffect(1.5)
                 .clipped()
-                .blur(radius: 60)
+                .blur(radius: 64)
                 .saturation(1.35)
                 .opacity(pal.ambientOpacity)
+                // veil 照源码 stops：顶部压一层、中段透出氛围、底部融回 bg
+                LinearGradient(
+                    stops: [
+                        .init(color: pal.playerVeil, location: 0),
+                        .init(color: .clear, location: 0.30),
+                        .init(color: .clear, location: 0.52),
+                        .init(color: pal.bg.opacity(0.72), location: 0.82),
+                        .init(color: pal.bg, location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom)
             }
-            LinearGradient(
-                colors: [pal.playerVeil, pal.bg.opacity(0.72)],
-                startPoint: .top, endPoint: .bottom)
         }
         .ignoresSafeArea()
     }
@@ -96,12 +105,13 @@ struct NowPlayingView: View {
         HStack {
             Button { onClose() } label: {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(pal.text)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundColor(pal.dim)
                     .frame(width: 44, height: 44)
                     .background(pal.playerGlass)
                     .overlay(Circle().stroke(pal.playerGlassBorder, lineWidth: 1))
                     .clipShape(Circle())
+                    .contentShape(Circle())
             }
             .buttonStyle(TXPressStyle())
             .accessibilityLabel("收起播放页")
@@ -112,57 +122,93 @@ struct NowPlayingView: View {
                 .foregroundColor(pal.dim)
             Spacer()
             Button { showLyrics.toggle() } label: {
-                Text("词")
-                    .font(.system(size: 15, weight: .heavy))
-                    .foregroundColor(showLyrics ? pal.accent : pal.text)
-                    .frame(height: 44)
-                    .padding(.horizontal, 16)
-                    .background(pal.playerGlass)
-                    .overlay(Capsule().stroke(pal.playerGlassBorder, lineWidth: 1))
-                    .clipShape(Capsule())
+                HStack(spacing: 4) {
+                    Image(systemName: "text.alignleft")
+                        .font(.system(size: 15, weight: .semibold))
+                    Text("词")
+                        .font(.system(size: 15, weight: .heavy))
+                }
+                .foregroundColor(showLyrics ? pal.accent : pal.text)
+                .frame(height: 44)
+                .padding(.horizontal, 14)
+                .background(pal.playerGlass)
+                .overlay(Capsule().stroke(pal.playerGlassBorder, lineWidth: 1))
+                .clipShape(Capsule())
+                .contentShape(Capsule())
             }
             .buttonStyle(TXPressStyle())
             .accessibilityLabel(showLyrics ? "回到封面" : "看歌词")
         }
+        // 顶栏下拉收起（照源码 sheet drag；全屏呈现无系统下拉关闭）
+        .gesture(DragGesture(minimumDistance: 24)
+            .onEnded { value in
+                if value.translation.height > 90 { onClose() }
+            })
     }
 
     // MARK: 主页
 
     private func mainPage(_ track: Track, height: CGFloat) -> some View {
+        // 黑胶 min(80vw,342)，且不超过剩余高度（源码 100cqh）：顶栏60+
+        // 标题块约124+deck约150+间距，预留 356，矮屏自动缩小不重叠
         let coverSize = min(min(UIScreen.main.bounds.width * 0.8, 342),
-                            max(200, height * 0.38))
+                            max(200, height - 356))
+        let titleWidth = min(UIScreen.main.bounds.width * 0.88, 360)
         return VStack(spacing: 0) {
             topBar(title: "正在播放")
-            Spacer(minLength: 12)
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
+            // 封面区 flex-1 居中（源码 player-cover-area）
+            Spacer(minLength: 8)
             coverArea(track, size: coverSize)
-            Spacer(minLength: 16)
-            titleArea(track)
-            lyricPreview(track)
-                .padding(.top, 16)
-            Spacer(minLength: 12)
+            Spacer(minLength: 8)
+            VStack(spacing: 0) {
+                titleArea(track)
+                lyricPreview(track)
+                    .padding(.top, 12)
+            }
+            .frame(width: titleWidth)
+            .padding(.top, 12)
+            controlDeck(track)
+        }
+    }
+
+    // 控制 deck（源码 px24 pt4 pb12+safe）：seek/控制簇/次级行
+    private func controlDeck(_ track: Track) -> some View {
+        VStack(spacing: 0) {
             seekBar
             controls
-                .padding(.top, 8)
+                .padding(.top, 4)
             secondaryRow(track)
-                .padding(.top, 14)
+                .padding(.top, 4)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 12)
-        .padding(.bottom, 20)
+        .padding(.horizontal, 24)
+        .padding(.top, 4)
+        .padding(.bottom, 12)
     }
 
     private func coverArea(_ track: Track, size: CGFloat) -> some View {
         ZStack {
-            if app.glowOn {
-                Circle()
-                    .fill(pal.accent.opacity(scheme == .dark ? 0.28 : 0.18))
-                    .frame(width: size * 0.92, height: size * 0.92)
-                    .blur(radius: 48)
+            if app.glowOn, !track.cover.isEmpty,
+               let url = URL(string: coverURL(track.cover, size: 400)) {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    }
+                }
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: 28))
+                .blur(radius: 40)
+                .saturation(1.45)
+                .opacity(player.isPlaying ? 0.55 : 0.3)
+                .offset(y: 26)
+                .allowsHitTesting(false)
             }
             if app.vinylOn {
                 VinylView(track: track, playing: player.isPlaying, size: size)
             } else {
-                CoverImage(url: track.cover, size: size, corner: TX.radiusLarge)
+                CoverImage(url: track.cover, size: size, corner: 28)
                     .shadow(color: Color.black.opacity(scheme == .dark ? 0.55 : 0.28),
                             radius: 24, y: 12)
                     .scaleEffect(player.isPlaying ? 1 : 0.94)
@@ -173,7 +219,7 @@ struct NowPlayingView: View {
     }
 
     private func titleArea(_ track: Track) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(track.title)
                     .font(.system(size: 22, weight: .heavy))
@@ -186,28 +232,39 @@ struct NowPlayingView: View {
                         app.go(.artist(id: artistId, name: track.artist))
                     }
                 } label: {
-                    Text(track.album.isEmpty ? track.artist
-                         : "\(track.artist) · \(track.album)")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundColor(pal.dim)
-                        .lineLimit(1)
+                    HStack(spacing: 2) {
+                        Text(track.album.isEmpty ? track.artist
+                             : "\(track.artist) · \(track.album)")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundColor(pal.dim)
+                            .lineLimit(1)
+                        if let artistId = track.artistId, artistId != 0,
+                           !track.isExternal {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(pal.dim)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(TXPressStyle())
             }
-            Spacer()
+            Spacer(minLength: 0)
             Button { app.heartToggle(track) } label: {
                 Image(systemName: app.hearted(track) ? "heart.fill" : "heart")
-                    .font(.system(size: 19))
-                    .foregroundColor(app.hearted(track) ? pal.accent : pal.text)
+                    .font(.system(size: 20))
+                    .foregroundColor(app.hearted(track) ? pal.accent : pal.dim)
                     .frame(width: 44, height: 44)
                     .background(pal.playerGlass)
                     .overlay(Circle().stroke(pal.playerGlassBorder, lineWidth: 1))
                     .clipShape(Circle())
+                    .contentShape(Circle())
             }
             .buttonStyle(TXPressStyle())
+            .disabled(track.isLocal)
+            .opacity(track.isLocal ? 0.3 : 1)
             .accessibilityLabel(app.hearted(track) ? "取消红心" : "红心")
         }
-        .frame(maxWidth: 360)
     }
 
     private func lyricPreview(_ track: Track) -> some View {
@@ -218,63 +275,67 @@ struct NowPlayingView: View {
         let next = idx + 1 < player.lyrics.count ? player.lyrics[idx + 1] : nil
         return Button { showLyrics = true } label: {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    if player.lyricsLoading {
-                        Text("歌词加载中…")
-                            .font(.system(size: 15)).foregroundColor(pal.dim)
-                    } else if let err = player.lyricsError {
-                        Text(err)
-                            .font(.system(size: 15)).foregroundColor(pal.dim)
-                            .lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    if track.isLocal {
+                        previewLine("本地音乐没有在线歌词", dim: true)
+                        previewSub("点开看看歌词页")
+                    } else if player.lyricsLoading {
+                        previewLine("歌词加载中…", dim: true)
+                        previewSub(" ")
+                    } else if player.lyricsError != nil {
+                        previewLine("歌词拉取失败", dim: true)
+                        previewSub("点开重试")
                     } else if player.lyrics.isEmpty {
-                        Text(track.isLocal ? "本地文件没有歌词" : "暂无歌词")
-                            .font(.system(size: 15)).foregroundColor(pal.dim)
+                        previewLine("这首歌没有歌词", dim: true)
+                        previewSub("没有词，也一样好听")
                     } else if LyricsParser.isInstrumental(player.lyrics) {
-                        Text("纯音乐，欣赏就好")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundColor(pal.text)
+                        previewLine("纯音乐，请欣赏", dim: true)
+                        previewSub("没有词，也一样好听")
                     } else if let current = current {
-                        Text(current.text)
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundColor(pal.text).lineLimit(1)
+                        previewLine(current.text, dim: false)
                         if showTrans, let trans = current.trans, !trans.isEmpty {
-                            Text(trans)
-                                .font(.system(size: 13)).foregroundColor(pal.dim)
-                                .lineLimit(1)
-                        } else if let next = next {
-                            Text(next.text)
-                                .font(.system(size: 13)).foregroundColor(pal.dim)
-                                .lineLimit(1)
+                            previewSub(trans)
+                        } else {
+                            previewSub(next?.text ?? " ")
                         }
                     } else {
-                        Text("前奏中…")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundColor(pal.text)
-                        if let first = player.lyrics.first {
-                            Text(first.text)
-                                .font(.system(size: 13)).foregroundColor(pal.dim)
-                                .lineLimit(1)
-                        }
+                        previewLine("前奏中…", dim: false)
+                        previewSub(player.lyrics.first?.text ?? " ")
                     }
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 VStack(spacing: 2) {
                     Image(systemName: "chevron.up")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 15, weight: .bold))
                     Text("歌词")
                         .font(.system(size: 11, weight: .bold))
                 }
                 .foregroundColor(pal.accent)
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
-            .frame(maxWidth: 360)
+            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
             .background(pal.playerGlass)
-            .overlay(RoundedRectangle(cornerRadius: TX.radiusCard)
+            .overlay(RoundedRectangle(cornerRadius: 20)
                 .stroke(pal.playerGlassBorder, lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: TX.radiusCard))
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .shadow(color: pal.cardShadow, radius: 3, y: 1)
+            .contentShape(RoundedRectangle(cornerRadius: 20))
         }
         .buttonStyle(TXPressStyle())
         .accessibilityLabel("打开歌词")
+    }
+
+    private func previewLine(_ text: String, dim: Bool) -> some View {
+        Text(text)
+            .font(.system(size: dim ? 16 : 17, weight: dim ? .semibold : .bold))
+            .foregroundColor(dim ? pal.dim : pal.text)
+            .lineLimit(1)
+    }
+
+    private func previewSub(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 13)).foregroundColor(pal.dim)
+            .lineLimit(1)
     }
 
     // MARK: seek
@@ -284,13 +345,13 @@ struct NowPlayingView: View {
                 duration: max(player.duration, track?.duration ?? 0)) { t in
             player.seek(to: t)
         }
-        .frame(maxWidth: 360)
     }
 
     // MARK: 控制区
 
     private var controls: some View {
-        HStack(spacing: 0) {
+        // 居中簇 gap4：模式44/上一首48/播放64(mx6)/下一首48/队列44
+        HStack(spacing: 4) {
             Button { player.cycleMode() } label: {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: player.mode == .shuffle ? "shuffle" : "repeat")
@@ -299,28 +360,24 @@ struct NowPlayingView: View {
                         .frame(width: 44, height: 44)
                     if player.mode == .repeatOne {
                         Text("1")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(width: 14, height: 14)
-                            .background(pal.accent).clipShape(Circle())
-                            .offset(x: -2, y: 2)
+                            .font(.system(size: 10, weight: .heavy))
+                            .foregroundColor(pal.accent)
+                            .padding(.top, 6).padding(.trailing, 6)
                     }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(TXPressStyle())
             .accessibilityLabel("播放模式：\(player.mode.label)")
-            Spacer()
             Button { player.prev() } label: {
                 Image(systemName: "backward.fill")
-                    .font(.system(size: 32))
+                    .font(.system(size: 30))
                     .foregroundColor(pal.text)
                     .frame(width: 48, height: 48)
                     .contentShape(Rectangle())
             }
             .buttonStyle(TXPressStyle())
             .accessibilityLabel("上一首")
-            Spacer()
             Button { player.toggle() } label: {
                 ZStack {
                     Circle()
@@ -333,29 +390,29 @@ struct NowPlayingView: View {
                         ProgressView().tint(.white)
                     } else {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 26))
+                            .font(.system(size: 30))
                             .foregroundColor(.white)
                             .offset(x: player.isPlaying ? 0 : 2)
                     }
                 }
+                .contentShape(Circle())
             }
             .buttonStyle(TXPressStyle())
+            .padding(.horizontal, 6)
             .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
-            Spacer()
             Button { player.next() } label: {
                 Image(systemName: "forward.fill")
-                    .font(.system(size: 32))
+                    .font(.system(size: 30))
                     .foregroundColor(pal.text)
                     .frame(width: 48, height: 48)
                     .contentShape(Rectangle())
             }
             .buttonStyle(TXPressStyle())
             .accessibilityLabel("下一首")
-            Spacer()
             Button { showQueue = true } label: {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: "list.bullet")
-                        .font(.system(size: 20, weight: .medium))
+                        .font(.system(size: 21, weight: .medium))
                         .foregroundColor(pal.dim)
                         .frame(width: 44, height: 44)
                     if player.queue.count > 0 {
@@ -365,7 +422,7 @@ struct NowPlayingView: View {
                             .padding(.horizontal, 4)
                             .frame(height: 14)
                             .background(pal.accent).clipShape(Capsule())
-                            .offset(x: -2, y: 2)
+                            .offset(x: -2, y: 6)
                     }
                 }
                 .contentShape(Rectangle())
@@ -373,14 +430,16 @@ struct NowPlayingView: View {
             .buttonStyle(TXPressStyle())
             .accessibilityLabel("播放队列，共 \(player.queue.count) 首")
         }
-        .frame(maxWidth: 360)
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: 次级按钮行
 
     private func secondaryRow(_ track: Track) -> some View {
-        HStack(spacing: 0) {
-            if !track.isExternal {
+        // 评论/相似/MV/音质只对网易云在线歌（照源码）；海报/倍速/睡眠常驻
+        let showOnline = !track.isExternal && !track.isLocal
+        return HStack(alignment: .top, spacing: 0) {
+            if showOnline {
                 secondary(icon: "bubble.left", label: "评论") {
                     onClose()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
@@ -399,32 +458,43 @@ struct NowPlayingView: View {
                         }
                     }
                 }
-            }
-            Menu {
-                ForEach([(128000, "标准 128k"), (192000, "较高 192k"),
-                         (320000, "极高 320k"), (999000, "无损")], id: \.0) { item in
-                    Button {
-                        app.br = item.0
-                        app.toast("音质切到\(item.1)，下一首生效")
-                    } label: {
-                        if app.br == item.0 {
-                            Label(item.1, systemImage: "checkmark")
-                        } else {
-                            Text(item.1)
+                Menu {
+                    ForEach([(128000, "标准 128k"), (192000, "较高 192k"),
+                             (320000, "极高 320k"), (999000, "无损")], id: \.0) { item in
+                        Button {
+                            app.br = item.0
+                            app.toast("音质切到\(item.1)，下一首生效")
+                        } label: {
+                            if app.br == item.0 {
+                                Label(item.1, systemImage: "checkmark")
+                            } else {
+                                Text(item.1)
+                            }
                         }
                     }
+                } label: {
+                    secondaryLabel(icon: "chart.bar", label: qualityLabel)
                 }
-            } label: {
-                secondaryLabel(icon: "waveform", label: qualityLabel)
             }
             secondary(icon: "photo", label: posterBusy ? "生成中" : "海报") {
                 Task { await makePoster(track) }
             }
-            secondary(icon: "speedometer",
-                      label: rateLabel,
-                      active: player.rate != 1) {
-                cycleRate()
+            Button { cycleRate() } label: {
+                VStack(spacing: 3) {
+                    Text(rateText)
+                        .font(.system(size: 15, weight: .heavy))
+                        .frame(height: 20)
+                    Text("倍速")
+                        .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .foregroundColor(player.rate != 1 ? pal.accent : pal.dim)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(TXPressStyle())
+            .accessibilityLabel("播放速度 \(rateText)，点击切换")
             Menu {
                 Button("关闭") { player.setSleep(minutes: 0) }
                 Button("15 分钟后停") { player.setSleep(minutes: 15) }
@@ -433,12 +503,10 @@ struct NowPlayingView: View {
                 Button("60 分钟后停") { player.setSleep(minutes: 60) }
                 Button("播完这首停") { player.setSleep(minutes: -1) }
             } label: {
-                secondaryLabel(icon: "moon",
-                               label: sleepLabel,
+                secondaryLabel(icon: "clock", label: sleepLabel,
                                active: player.sleepEnd != nil || player.sleepAfterTrack)
             }
         }
-        .frame(maxWidth: 360)
     }
 
     private var qualityLabel: String {
@@ -450,15 +518,17 @@ struct NowPlayingView: View {
         }
     }
 
-    private var rateLabel: String {
-        player.rate == 1 ? "倍速" : String(format: "%.2gx", player.rate)
+    private var rateText: String {
+        let r = player.rate
+        return (r == r.rounded() ? String(format: "%.0f", r)
+                : String(format: "%g", r)) + "×"
     }
 
     private var sleepLabel: String {
-        if player.sleepAfterTrack { return "播完停" }
+        if player.sleepAfterTrack { return "播完这首" }
         if let end = player.sleepEnd {
-            let mins = max(1, Int(end.timeIntervalSinceNow / 60))
-            return "\(mins) 分"
+            let secs = max(0, Int(end.timeIntervalSinceNow.rounded(.up)))
+            return String(format: "%d:%02d", secs / 60, secs % 60)
         }
         return "睡眠"
     }
@@ -480,16 +550,17 @@ struct NowPlayingView: View {
 
     private func secondaryLabel(icon: String, label: String,
                                 active: Bool = false) -> some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 3) {
             Image(systemName: icon)
-                .font(.system(size: 20))
+                .font(.system(size: 19))
+                .frame(height: 20)
             Text(label)
                 .font(.system(size: 11, weight: .semibold))
-                .lineLimit(1)
+                .lineLimit(1).minimumScaleFactor(0.8)
         }
         .foregroundColor(active ? pal.accent : pal.dim)
         .frame(maxWidth: .infinity)
-        .frame(height: 48)
+        .padding(.vertical, 4)
         .contentShape(Rectangle())
     }
 
@@ -497,18 +568,11 @@ struct NowPlayingView: View {
 
     private func lyricsPage(_ track: Track) -> some View {
         VStack(spacing: 0) {
+            topBar(title: "正在播放")
+                .padding(.horizontal, 12)
+                .padding(.top, 12)
+                .padding(.bottom, 4)
             HStack(spacing: 12) {
-                Button { showLyrics = false } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(pal.text)
-                        .frame(width: 44, height: 44)
-                        .background(pal.playerGlass)
-                        .overlay(Circle().stroke(pal.playerGlassBorder, lineWidth: 1))
-                        .clipShape(Circle())
-                }
-                .buttonStyle(TXPressStyle())
-                .accessibilityLabel("回到封面")
                 CoverImage(url: track.cover, size: 44, corner: TX.radiusCover)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.title)
@@ -518,22 +582,26 @@ struct NowPlayingView: View {
                         .font(.system(size: 13)).foregroundColor(pal.dim)
                         .lineLimit(1)
                 }
-                Spacer()
-                Button { showTrans.toggle() } label: {
-                    Text("译")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(showTrans ? pal.accent : pal.dim)
-                        .frame(height: 36)
-                        .padding(.horizontal, 14)
-                        .background(pal.playerGlass)
-                        .overlay(Capsule().stroke(pal.playerGlassBorder, lineWidth: 1))
-                        .clipShape(Capsule())
+                Spacer(minLength: 0)
+                if player.lyrics.contains(where: { !($0.trans ?? "").isEmpty }) {
+                    Button { showTrans.toggle() } label: {
+                        Text("译")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundColor(showTrans ? pal.accent : pal.dim)
+                            .frame(height: 36)
+                            .padding(.horizontal, 14)
+                            .background(pal.playerGlass)
+                            .overlay(Capsule().stroke(pal.playerGlassBorder, lineWidth: 1))
+                            .clipShape(Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(TXPressStyle())
+                    .accessibilityLabel(showTrans ? "隐藏翻译" : "显示翻译")
                 }
-                .buttonStyle(TXPressStyle())
-                .accessibilityLabel(showTrans ? "隐藏翻译" : "显示翻译")
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
+            .padding(.horizontal, 24)
+            .padding(.top, 4)
+            .padding(.bottom, 8)
 
             if player.lyricsLoading {
                 Spacer()
@@ -550,14 +618,10 @@ struct NowPlayingView: View {
                            showTrans: showTrans) { t in
                     player.seek(to: t)
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 20)
             }
 
-            seekBar.padding(.horizontal, 20)
-            controls
-                .padding(.horizontal, 20)
-                .padding(.top, 4)
-                .padding(.bottom, 20)
+            controlDeck(track)
         }
     }
 
@@ -659,19 +723,19 @@ struct SeekBar: View {
     }
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: -2) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(pal.fill).frame(height: 4)
+                    Capsule().fill(pal.text.opacity(0.16)).frame(height: 4)
                     Capsule()
                         .fill(LinearGradient(colors: [pal.accent, pal.accentStrong],
                                              startPoint: .leading,
                                              endPoint: .trailing))
                         .frame(width: geo.size.width * fraction, height: 4)
                     Circle()
-                        .fill(pal.accent)
+                        .fill(Color.white)
                         .frame(width: 15, height: 15)
-                        .shadow(color: .black.opacity(0.3), radius: 4, y: 1)
+                        .shadow(color: pal.accent.opacity(0.5), radius: 5, y: 1)
                         .offset(x: geo.size.width * fraction - 7.5)
                 }
                 .frame(height: 30)
