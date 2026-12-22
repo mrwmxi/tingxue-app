@@ -210,7 +210,9 @@ final class Player: ObservableObject {
                 setupAudioSession()
                 if let at = resumeAt {
                     resumeAt = nil
-                    avPlayer.seek(to: CMTime(seconds: at, preferredTimescale: 600))
+                    // 带 completionHandler 走同步重载：async 上下文里无参版会被选成 async 版，
+                    // await 它会让下面的 play()/onPlayed 在切歌后才迟到执行（竞态）。
+                    avPlayer.seek(to: CMTime(seconds: at, preferredTimescale: 600)) { _ in }
                     currentTime = at
                 }
                 avPlayer.play()
@@ -490,8 +492,8 @@ final class Player: ObservableObject {
                         lines = LyricsParser.parse(yrc: raw.yrc, lrc: raw.lrc,
                                                    tlyric: raw.tlyric)
                     }
-                } catch {
-                    error = error.localizedDescription
+                } catch let e {
+                    error = e.localizedDescription
                 }
             }
             guard token == playToken else { return }

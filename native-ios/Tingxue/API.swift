@@ -236,7 +236,7 @@ enum Weapi {
 
     /// RSA raw：secret 反转后作大整数，^65537 mod modulus，输出 256 位 hex
     static func rsaEncryptRaw(_ secret: String) -> String {
-        let reversed = Array(secret.reversed().utf8)
+        let reversed = Array(String(secret.reversed()).utf8)
         var message = BigUInt(bytesBE: reversed)
         let modulus = BigUInt(hex: modulusHex)
         message = message.modPow(exp: 65537, mod: modulus)
