@@ -476,14 +476,14 @@ struct RootView: View {
                     .foregroundColor(active ? pal.accent : pal.dim)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressRowStyle())
                 .accessibilityLabel(t.title)
             }
         }
         .background(pal.barBg)
         .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(pal.border, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: TX.radiusLarge))
+        .overlay(RoundedRectangle(cornerRadius: TX.radiusLarge).stroke(pal.border, lineWidth: 1))
         .shadow(color: Color.black.opacity(scheme == .dark ? 0.45 : 0.14), radius: 18, y: 6)
     }
 
@@ -514,7 +514,7 @@ struct MiniPlayerBar: View {
         HStack(spacing: 2) {
             Button { onTap() } label: {
                 HStack(spacing: 12) {
-                    CoverImage(url: player.current?.cover ?? "", size: 44, corner: 10)
+                    CoverImage(url: player.current?.cover ?? "", size: 44, corner: TX.radiusCover)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(player.current?.title ?? "还没有在播的歌")
                             .font(TXFont.song).foregroundColor(pal.text).lineLimit(1)
@@ -526,7 +526,7 @@ struct MiniPlayerBar: View {
                 .padding(.horizontal, 4).padding(.vertical, 4)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressRowStyle())
             .disabled(player.current == nil)
 
             Button { player.toggle() } label: {
@@ -544,7 +544,7 @@ struct MiniPlayerBar: View {
                 .frame(width: 44, height: 44)
                 .padding(.horizontal, 6)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
             .disabled(player.current == nil)
             .opacity(player.current == nil ? 0.35 : 1)
 
@@ -553,7 +553,7 @@ struct MiniPlayerBar: View {
                     .font(.system(size: 23)).foregroundColor(pal.text)
                     .frame(width: 36, height: 44)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
             .disabled(player.current == nil)
             .opacity(player.current == nil ? 0.3 : 1)
 
@@ -566,7 +566,7 @@ struct MiniPlayerBar: View {
                 .foregroundColor(pal.dim)
                 .frame(width: 36, height: 44)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
             .disabled(player.current == nil)
             .opacity(player.current == nil ? 0.3 : 1)
 
@@ -588,14 +588,14 @@ struct MiniPlayerBar: View {
                     }
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
         }
         .padding(.horizontal, 10)
         .frame(height: 64)
         .background(pal.barBg)
         .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(pal.border, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: TX.radiusLarge))
+        .overlay(RoundedRectangle(cornerRadius: TX.radiusLarge).stroke(pal.border, lineWidth: 1))
         .overlay(alignment: .bottom) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -605,7 +605,7 @@ struct MiniPlayerBar: View {
                 }
             }
             .frame(height: 3)
-            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .clipShape(RoundedRectangle(cornerRadius: TX.radiusLarge))
             .allowsHitTesting(false)
         }
         .shadow(color: Color.black.opacity(scheme == .dark ? 0.45 : 0.14), radius: 18, y: 6)
@@ -622,7 +622,7 @@ struct CoverImage: View {
     @Environment(\.colorScheme) var scheme
     var url: String
     var size: CGFloat
-    var corner: CGFloat = 8
+    var corner: CGFloat = TX.radiusCover
 
     var body: some View {
         Group {
@@ -660,7 +660,7 @@ struct CoverImage: View {
 struct CoverSquare: View {
     @Environment(\.colorScheme) var scheme
     var url: String
-    var corner: CGFloat = 12
+    var corner: CGFloat = TX.radiusCover
 
     var body: some View {
         GeometryReader { geo in
@@ -834,7 +834,7 @@ struct VinylView: View {
                 .frame(width: 26, height: 26)
                 .overlay(Circle().fill(Color(hex: 0x3F3F46)).frame(width: 8, height: 8))
             ZStack {
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: TX.radiusBadge)
                     .fill(Color(hex: 0x3F3F46))
                     .frame(width: 13, height: 36)
                 Circle().fill(Color(hex: 0xE0483E)).frame(width: 6, height: 6)

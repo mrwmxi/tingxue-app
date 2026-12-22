@@ -2,7 +2,6 @@ package com.tingxue.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,7 +42,6 @@ import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
@@ -59,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -160,7 +159,7 @@ fun PlayerScreen(
                 CircleButton(onClick = onClose, sizeDp = 44) {
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "收起",
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(26.dp))
+                        modifier = Modifier.size(Tx.iconMain))
                 }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -176,7 +175,7 @@ fun PlayerScreen(
                         Icons.Outlined.Lyrics,
                         contentDescription = if (showLyrics) "回封面" else "看歌词",
                         tint = if (showLyrics) accent else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(Tx.iconBar),
                     )
                 }
             }
@@ -196,7 +195,7 @@ fun PlayerScreen(
                             if (showTrans) "隐藏译文" else "显示译文",
                             fontSize = 13.sp, fontWeight = FontWeight.Medium,
                             color = accent,
-                            modifier = Modifier.clickable { showTrans = !showTrans }
+                            modifier = Modifier.pressClickable { showTrans = !showTrans }
                                 .padding(8.dp),
                         )
                     }
@@ -208,7 +207,7 @@ fun PlayerScreen(
                 ) {
                     val side = minOf(maxWidth * 0.80f, 342.dp, maxHeight)
                     Box(
-                        Modifier.size(side).clickable { showLyrics = true },
+                        Modifier.size(side).pressClickable(scale = 0.98f) { showLyrics = true },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (vinyl) {
@@ -219,8 +218,12 @@ fun PlayerScreen(
                         } else {
                             CoverImage(
                                 track.cover,
-                                Modifier.fillMaxSize().aspectRatio(1f),
-                                cornerDp = 28,
+                                Modifier.fillMaxSize().aspectRatio(1f)
+                                    .shadow(
+                                        if (txDark()) Tx.shadowCoverDark else Tx.shadowCoverLight,
+                                        RoundedCornerShape(Tx.radiusLarge), clip = false,
+                                    ),
+                                cornerDp = 24,
                             )
                         }
                     }
@@ -238,7 +241,7 @@ fun PlayerScreen(
                             track.artist, fontSize = 15.sp, fontWeight = FontWeight.Medium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.clickable(enabled = track.artistId > 0) {
+                            modifier = Modifier.pressClickable(enabled = track.artistId > 0) {
                                 onArtist(track.artistId)
                             },
                         )
@@ -252,18 +255,17 @@ fun PlayerScreen(
                             contentDescription = if (hearted) "取消红心" else "红心",
                             tint = if (hearted) accent
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(Tx.iconBar),
                         )
                     }
                 }
                 Spacer(Modifier.height(14.dp))
                 // 歌词预览卡
                 Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Tx.radiusCard))
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                            RoundedCornerShape(20.dp))
-                        .clickable { showLyrics = true }
+                        .border(1.dp, txBorder(), RoundedCornerShape(Tx.radiusCard))
+                        .pressClickable { showLyrics = true }
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -304,7 +306,7 @@ fun PlayerScreen(
                 },
                 colors = SliderDefaults.colors(
                     thumbColor = accent, activeTrackColor = accent,
-                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
                 ),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -320,7 +322,7 @@ fun PlayerScreen(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(
+                TxIconButton(
                     onClick = {
                         val next = state.mode.next()
                         PlayerController.setMode(next)
@@ -337,18 +339,24 @@ fun PlayerScreen(
                         contentDescription = state.mode.label,
                         tint = if (state.mode == PlayMode.SEQUENCE)
                             MaterialTheme.colorScheme.onSurfaceVariant else accent,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(Tx.iconMain),
                     )
                 }
-                IconButton(onClick = { PlayerController.previous() },
+                TxIconButton(onClick = { PlayerController.previous() },
                     modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Filled.SkipPrevious, contentDescription = "上一首",
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(34.dp))
                 }
                 Box(
-                    Modifier.size(64.dp).clip(CircleShape).background(accent)
-                        .clickable { PlayerController.toggle() },
+                    Modifier.size(64.dp)
+                        .shadow(
+                            14.dp, CircleShape, clip = false,
+                            ambientColor = accent.copy(alpha = 0.45f),
+                            spotColor = accent.copy(alpha = 0.55f),
+                        )
+                        .clip(CircleShape).background(accent)
+                        .pressClickable(scale = 0.93f) { PlayerController.toggle() },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (state.loading) {
@@ -358,18 +366,18 @@ fun PlayerScreen(
                         Icon(
                             if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             contentDescription = if (state.isPlaying) "暂停" else "播放",
-                            tint = Color.White, modifier = Modifier.size(36.dp),
+                            tint = Color.White, modifier = Modifier.size(Tx.touchSmall),
                         )
                     }
                 }
-                IconButton(onClick = { PlayerController.next() },
+                TxIconButton(onClick = { PlayerController.next() },
                     modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Filled.SkipNext, contentDescription = "下一首",
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(34.dp))
                 }
                 Box {
-                    IconButton(onClick = { showQueue = true }, modifier = Modifier.size(44.dp)) {
+                    TxIconButton(onClick = { showQueue = true }, modifier = Modifier.size(44.dp)) {
                         Icon(Icons.Filled.QueueMusic, contentDescription = "播放队列",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(24.dp))
@@ -379,7 +387,7 @@ fun PlayerScreen(
                             if (state.queue.size > 999) "999+" else "${state.queue.size}",
                             fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color.White,
                             modifier = Modifier.align(Alignment.TopEnd)
-                                .clip(RoundedCornerShape(50)).background(accent)
+                                .clip(Tx.pillShape).background(accent)
                                 .padding(horizontal = 4.dp, vertical = 1.dp),
                         )
                     }
@@ -423,12 +431,12 @@ private fun PlayerAction(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { onClick() }
+        modifier = Modifier.clip(RoundedCornerShape(Tx.radiusCard)).pressClickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 6.dp),
     ) {
         Icon(icon, contentDescription = label,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp))
+            modifier = Modifier.size(Tx.iconBar))
         Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -445,7 +453,11 @@ private fun PlayerMoreSheet(
     onToast: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = Tx.radiusLarge, topEnd = Tx.radiusLarge),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
             Text("倍速", fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface)
@@ -454,12 +466,13 @@ private fun PlayerMoreSheet(
                 listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { r ->
                     val selected = kotlin.math.abs(state.rate - r) < 0.01f
                     Box(
-                        Modifier.height(38.dp).clip(RoundedCornerShape(50))
+                        Modifier.height(Tx.buttonHSmall).clip(Tx.pillShape)
                             .background(
                                 if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceVariant
+                                else txFill()
                             )
-                            .clickable {
+                            .then(if (selected) Modifier else Modifier.border(1.dp, txBorder(), Tx.pillShape))
+                            .pressClickable {
                                 PlayerController.setRate(r)
                                 onToast("倍速 ${r}x")
                             }
@@ -489,13 +502,14 @@ private fun PlayerMoreSheet(
                         else -> state.sleepEndMs > System.currentTimeMillis()
                     }
                     Box(
-                        Modifier.height(38.dp).clip(RoundedCornerShape(50))
+                        Modifier.height(Tx.buttonHSmall).clip(Tx.pillShape)
                             .background(
                                 if (selected && (mins == 0 || mins == -1))
                                     MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceVariant
+                                else txFill()
                             )
-                            .clickable {
+                            .then(if (selected) Modifier else Modifier.border(1.dp, txBorder(), Tx.pillShape))
+                            .pressClickable {
                                 PlayerController.setSleep(mins)
                                 onToast(
                                     when (mins) {
@@ -524,7 +538,7 @@ private fun PlayerMoreSheet(
             ).forEach { (value, label) ->
                 Row(
                     Modifier.fillMaxWidth().height(48.dp)
-                        .clickable { onBrChange(value) },
+                        .pressRowClickable { onBrChange(value) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(label, fontSize = 15.sp,
@@ -533,7 +547,7 @@ private fun PlayerMoreSheet(
                     if (br == value) {
                         Icon(Icons.Filled.Check, contentDescription = "已选",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp))
+                            modifier = Modifier.size(Tx.iconBtn))
                     }
                 }
             }
@@ -541,7 +555,7 @@ private fun PlayerMoreSheet(
                 Spacer(Modifier.height(14.dp))
                 Row(
                     Modifier.fillMaxWidth().height(52.dp)
-                        .clickable(enabled = !isDownloaded && downloadProgress == null) {
+                        .pressRowClickable(enabled = !isDownloaded && downloadProgress == null) {
                             Downloads.download(track); onDismiss()
                         },
                     verticalAlignment = Alignment.CenterVertically,
@@ -549,7 +563,7 @@ private fun PlayerMoreSheet(
                     Icon(Icons.Filled.Download, contentDescription = null,
                         tint = if (isDownloaded) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp))
+                        modifier = Modifier.size(Tx.iconBar))
                     Spacer(Modifier.width(12.dp))
                     Text(
                         when {
@@ -593,7 +607,7 @@ private fun LyricsView(
                     Spacer(Modifier.height(12.dp))
                     Text("重试", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { onRetry() }.padding(8.dp))
+                        modifier = Modifier.pressClickable { onRetry() }.padding(8.dp))
                 }
                 else -> {
                     Text(
@@ -654,7 +668,7 @@ private fun LyricsView(
                 }
             } else buildAnnotatedString { append(line.text) }
             Column(
-                Modifier.fillMaxWidth().clickable { onSeek(line.startSec) }
+                Modifier.fillMaxWidth().pressRowClickable { onSeek(line.startSec) }
                     .padding(horizontal = 8.dp, vertical = 10.dp)
             ) {
                 Text(
@@ -682,7 +696,7 @@ private fun LyricsView(
 fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = Tx.radiusLarge, topEnd = Tx.radiusLarge),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
@@ -697,14 +711,14 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                     "${state.queue.size} 首 · ${state.mode.label}",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                    modifier = Modifier.clip(Tx.pillShape)
+                        .background(txAccentSoft())
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
                     "清空", color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable {
+                    modifier = Modifier.pressClickable {
                         PlayerController.clearQueue(); onDismiss()
                     }.padding(8.dp),
                 )
@@ -721,17 +735,17 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                     Row(
                         Modifier.fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 2.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(Tx.radiusCard))
                             .background(
                                 if (i == state.index)
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                    txAccentSoft()
                                 else Color.Transparent
                             )
-                            .clickable { PlayerController.playAt(i) }
+                            .pressRowClickable { PlayerController.playAt(i) }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CoverImage(track.cover, Modifier.size(44.dp), cornerDp = 8)
+                        CoverImage(track.cover, Modifier.size(44.dp), cornerDp = 10)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -752,29 +766,29 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                         if (track.source != Source.NETEASE && track.source != Source.LOCAL) {
                             SourceBadge(track.source)
                         }
-                        IconButton(
+                        TxIconButton(
                             onClick = { if (i > 0) PlayerController.move(i, i - 1) },
-                            enabled = i > 0, modifier = Modifier.size(36.dp),
+                            enabled = i > 0, modifier = Modifier.size(Tx.touchSmall),
                         ) {
                             Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "上移",
-                                modifier = Modifier.size(20.dp))
+                                modifier = Modifier.size(Tx.iconBtn))
                         }
-                        IconButton(
+                        TxIconButton(
                             onClick = {
                                 if (i < state.queue.lastIndex) PlayerController.move(i, i + 1)
                             },
                             enabled = i < state.queue.lastIndex,
-                            modifier = Modifier.size(36.dp),
+                            modifier = Modifier.size(Tx.touchSmall),
                         ) {
                             Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "下移",
-                                modifier = Modifier.size(20.dp))
+                                modifier = Modifier.size(Tx.iconBtn))
                         }
-                        IconButton(
+                        TxIconButton(
                             onClick = { PlayerController.removeAt(i) },
-                            modifier = Modifier.size(36.dp),
+                            modifier = Modifier.size(Tx.touchSmall),
                         ) {
                             Icon(Icons.Filled.Close, contentDescription = "移出队列",
-                                modifier = Modifier.size(18.dp))
+                                modifier = Modifier.size(Tx.iconMd))
                         }
                     }
                 }

@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
@@ -55,7 +57,7 @@ private val DarkColors = darkColorScheme(
     surfaceVariant = SurfaceElevatedDark,
     onSurfaceVariant = DimDark,
     outline = Color(0x1AFFFFFF),       // --border rgba(255,255,255,.10)
-    outlineVariant = Color(0x14FFFFFF),// --hairline .065 近似
+    outlineVariant = Color(0x11FFFFFF),// --hairline rgba(255,255,255,.065)
 )
 
 private val LightColors = lightColorScheme(
@@ -91,4 +93,51 @@ fun TingXueTheme(dark: Boolean? = null, content: @Composable () -> Unit) {
         typography = TingXueTypography,
         content = content,
     )
+}
+
+/**
+ * 统一设计令牌（1.0.8 割裂感治理，对照空间版 theme.css + App.tsx 实际用法定死）：
+ * 圆角只剩五档——徽章 6 / 封面缩略 10 / 卡片 16（--radius）/ 大卡·弹窗·悬浮条 24 / 胶囊全圆；
+ * 间距 4/8/12/16/20（页边距 20、卡内 16、行内 gap 12）；
+ * 图标 16（行内小）/18（次级）/20（按钮·行尾）/22（顶栏·Tab）/24（主控制），
+ * 播放核心与占位大图标为例外；
+ * 按钮高 44（主）/40（次·弹窗文字钮），触控区 44/40 两档；
+ * 描边/hairline/fill/hover/accent-soft 的 alpha 照 theme.css，
+ * 深色 .10/.065/.075/.055/.15，浅色 .10/.07/.055/.045/.10——
+ * colorScheme.outline 已是 --border 本值，禁止再 copy(alpha=0.6) 二次稀释；
+ * 阴影三层：卡片 shadow-card、悬浮 shadow-float、封面 shadow-cover，
+ * 深色不许清零（层级靠微阴影 + 描边共同成立）。
+ */
+object Tx {
+    val radiusBadge = 6.dp
+    val radiusCover = 10.dp
+    val radiusCard = 16.dp
+    val radiusLarge = 24.dp
+    val pillShape = RoundedCornerShape(50)
+
+    val spaceXs = 4.dp
+    val spaceSm = 8.dp
+    val spaceMd = 12.dp
+    val spaceLg = 16.dp
+    val spacePage = 20.dp
+
+    val iconSm = 16.dp
+    val iconMd = 18.dp
+    val iconBtn = 20.dp
+    val iconBar = 22.dp
+    val iconMain = 24.dp
+
+    val buttonH = 44.dp
+    val buttonHSmall = 40.dp
+    val touch = 44.dp
+    val touchSmall = 40.dp
+
+    // 阴影 elevation（Compose 近似 theme.css 三层；深色保留微阴影不清零）
+    val shadowCardDark = 2.dp
+    val shadowCardLight = 3.dp
+    val shadowFloatDark = 18.dp
+    val shadowFloatLight = 14.dp
+    val shadowCoverDark = 16.dp
+    val shadowCoverLight = 12.dp
+    val shadowGlow = 8.dp   // glow-btn 0 6px 18px rgba(244,63,94,.32)
 }

@@ -1,13 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 通知栏小图标：雪花剪影 -->
+<!-- 通知栏小图标：同款雪花几何，单色白剪影，中心圆盘镂空播放三角。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:pathData="M12,2 L12,22 M3.3,7 L20.7,17 M20.7,7 L3.3,17 M8,4.5 L12,7.5 L16,4.5 M8,19.5 L12,16.5 L16,19.5"
+        android:pathData="M12,7.2 L9.65,4.93 M12,7.2 L14.35,4.93 M12,4.9 L10.27,3.23 M12,4.9 L13.73,3.23 M16.16,9.6 L16.95,6.43 M16.16,9.6 L19.29,10.5 M18.15,8.45 L18.73,6.12 M18.15,8.45 L20.46,9.11 M16.16,14.4 L19.29,13.5 M16.16,14.4 L16.95,17.57 M18.15,15.55 L20.46,14.89 M18.15,15.55 L18.73,17.88 M12,16.8 L14.35,19.07 M12,16.8 L9.65,19.07 M12,19.1 L13.73,20.77 M12,19.1 L10.27,20.77 M7.84,14.4 L7.05,17.57 M7.84,14.4 L4.71,13.5 M5.85,15.55 L5.27,17.88 M5.85,15.55 L3.54,14.89 M7.84,9.6 L4.71,10.5 M7.84,9.6 L7.05,6.43 M5.85,8.45 L3.54,9.11 M5.85,8.45 L5.27,6.12"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.8"
+        android:strokeWidth="0.96"
         android:strokeLineCap="round" />
+    <path
+        android:pathData="M12,12 L12,2.98 M12,12 L19.82,7.49 M12,12 L19.82,16.51 M12,12 L12,21.02 M12,12 L4.18,16.51 M12,12 L4.18,7.49"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.44"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M8.11,12 a3.89,3.89 0 1,0 7.78,0 a3.89,3.89 0 1,0 -7.78,0 Z M10.51,9.89 L10.51,14.11 L14.35,12.00 Z"
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd" />
 </vector>

@@ -1,28 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 听雪图标：白色雪花 + 玫红播放三角 -->
+<!-- 听雪图标：六臂雪花 + 中心玫红播放三角。108 视口，雪花半径 32.5（含线帽），
+     完整落在 adaptive 安全区（中心 66dp 圆）内，不被桌面遮罩裁切。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- 雪花枝杈（双层，白色 80% 不透明度） -->
+    <path
+        android:pathData="M54,38 L46.17,30.44 M54,38 L61.83,30.44 M54,30.32 L48.25,24.76 M54,30.32 L59.75,24.76 M67.86,46 L70.49,35.44 M67.86,46 L78.31,49 M74.51,42.16 L76.44,34.4 M74.51,42.16 L82.2,44.37 M67.86,62 L78.31,59 M67.86,62 L70.49,72.56 M74.51,65.84 L82.2,63.63 M74.51,65.84 L76.44,73.6 M54,70 L61.83,77.56 M54,70 L46.17,77.56 M54,77.68 L59.75,83.24 M54,77.68 L48.25,83.24 M40.14,62 L37.51,72.56 M40.14,62 L29.69,59 M33.49,65.84 L31.56,73.6 M33.49,65.84 L25.8,63.63 M40.14,46 L29.69,49 M40.14,46 L37.51,35.44 M33.49,42.16 L25.8,44.37 M33.49,42.16 L31.56,34.4"
+        android:strokeColor="#F2F3F5"
+        android:strokeAlpha="0.8"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round" />
     <!-- 雪花六臂 -->
     <path
-        android:pathData="M54,18 L54,90 M22.8,36 L85.2,72 M85.2,36 L22.8,72"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="4.5"
+        android:pathData="M54,54 L54,23.92 M54,54 L80.05,38.96 M54,54 L80.05,69.04 M54,54 L54,84.08 M54,54 L27.95,69.04 M54,54 L27.95,38.96"
+        android:strokeColor="#F2F3F5"
+        android:strokeWidth="4.8"
         android:strokeLineCap="round" />
-    <!-- 雪花枝杈 -->
+    <!-- 中心墨色圆盘 + 玫红环 -->
     <path
-        android:pathData="M44,26 L54,34 L64,26 M44,82 L54,74 L64,82 M30,41 L39,47 L37,57 M78,67 L69,61 L71,51 M78,41 L69,47 L71,57 M30,67 L39,61 L37,51"
-        android:strokeColor="#CFE8F5"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
+        android:pathData="M41.04,54 a12.96,12.96 0 1,0 25.92,0 a12.96,12.96 0 1,0 -25.92,0 Z"
+        android:fillColor="#15171C" />
+    <path
+        android:pathData="M41.04,54 a12.96,12.96 0 1,0 25.92,0 a12.96,12.96 0 1,0 -25.92,0 Z"
+        android:strokeColor="#F43F5E"
+        android:strokeWidth="1.66" />
+    <!-- 玫红播放三角（描边同色做圆角） -->
+    <path
+        android:pathData="M49.04,46.96 L49.04,61.04 L61.84,54.00 Z"
+        android:fillColor="#F43F5E"
+        android:strokeColor="#F43F5E"
+        android:strokeWidth="2.24"
         android:strokeLineJoin="round" />
-    <!-- 中心圆 + 玫红播放三角 -->
-    <path
-        android:pathData="M54,37 a17,17 0 1,0 0.01,0 Z"
-        android:fillColor="#17121A" />
-    <path
-        android:pathData="M47,44 L47,64 L65,54 Z"
-        android:fillColor="#E8325A" />
 </vector>

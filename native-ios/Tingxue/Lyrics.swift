@@ -198,7 +198,7 @@ struct LyricsView: View {
                         .overlay(Capsule().stroke(pal.playerGlassBorder, lineWidth: 1))
                         .shadow(color: Color.black.opacity(0.25), radius: 14, y: 6)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TXPressStyle())
                     .padding(.bottom, 12)
                 }
             }

@@ -7,12 +7,15 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,8 +41,9 @@ import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,6 +88,179 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
+
+// ---------------- 统一设计系统（令牌见 Theme.kt Tx） ----------------
+
+/** 当前是否深色（与 theme.css data-theme 对应）。 */
+@Composable
+fun txDark(): Boolean = MaterialTheme.colorScheme.background == InkBg
+
+/** --border 本值（深/浅均为 alpha .10），禁止再 copy 稀释。 */
+@Composable
+fun txBorder(): Color = MaterialTheme.colorScheme.outline
+
+/** --hairline（深 .065 / 浅 .07）。 */
+@Composable
+fun txHairline(): Color = MaterialTheme.colorScheme.outlineVariant
+
+/** --fill（深白 .075 / 浅墨 .055）：ghost 按钮与徽章底。 */
+@Composable
+fun txFill(): Color =
+    if (txDark()) Color.White.copy(alpha = 0.075f) else InkLight.copy(alpha = 0.055f)
+
+/** --hover（深白 .055 / 浅墨 .045）：行按压底色。 */
+@Composable
+fun txHover(): Color =
+    if (txDark()) Color.White.copy(alpha = 0.055f) else InkLight.copy(alpha = 0.045f)
+
+/** --accent-soft（深 .15 / 浅 .10）：选中态底。 */
+@Composable
+fun txAccentSoft(): Color =
+    MaterialTheme.colorScheme.primary.copy(alpha = if (txDark()) 0.15f else 0.10f)
+
+/**
+ * 空间版 .press：按压缩放（默认 0.95）+ 弹性回弹
+ * （cubic-bezier(.34,1.56,.64,1) ≈ spring damping .55），无 Material 水波纹。
+ */
+@Composable
+fun Modifier.pressClickable(
+    enabled: Boolean = true,
+    scale: Float = 0.95f,
+    onClick: () -> Unit,
+): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val s by animateFloatAsState(
+        targetValue = if (pressed && enabled) scale else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 700f),
+        label = "press",
+    )
+    return this
+        .graphicsLayer { scaleX = s; scaleY = s }
+        .clickable(interactionSource = interaction, indication = null, enabled = enabled) { onClick() }
+}
+
+/** 空间版 .press-row：整行按压只变底色（--hover），不缩放。 */
+@Composable
+fun Modifier.pressRowClickable(
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val bg = if (pressed && enabled) txHover() else Color.Transparent
+    return this
+        .background(bg)
+        .clickable(interactionSource = interaction, indication = null, enabled = enabled) { onClick() }
+}
+
+/**
+ * 统一胶囊按钮（空间版 glow-btn / ghost-btn）：
+ * filled=玫红实底 + 玫红辉光影；ghost=fill 底 + border 描边。
+ * 高 44（small=40），左右内边距 20/16，图标 20，字 15 SemiBold，
+ * 按压 .press 缩放，禁用透明度 .35（照空间版 disabled:opacity-35）。
+ */
+@Composable
+fun PillButton(
+    label: String,
+    icon: ImageVector? = null,
+    filled: Boolean,
+    enabled: Boolean = true,
+    small: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    Box(
+        Modifier
+            .height(if (small) Tx.buttonHSmall else Tx.buttonH)
+            .alpha(if (enabled) 1f else 0.35f)
+            .then(
+                if (filled) Modifier.shadow(
+                    Tx.shadowGlow, Tx.pillShape, clip = false,
+                    ambientColor = accent.copy(alpha = 0.35f),
+                    spotColor = accent.copy(alpha = 0.45f),
+                ) else Modifier
+            )
+            .clip(Tx.pillShape)
+            .background(if (filled) accent else txFill())
+            .then(if (filled) Modifier else Modifier.border(1.dp, txBorder(), Tx.pillShape))
+            .pressClickable(enabled = enabled) { onClick() }
+            .padding(horizontal = if (small) 16.dp else 20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(
+                    icon, contentDescription = null,
+                    tint = if (filled) Color.White else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(Tx.iconBtn),
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                color = if (filled) Color.White else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+/** 统一文字按钮（弹窗/行内动作）：高 40，字 15 SemiBold，玫红=主动作、dim=取消类。 */
+@Composable
+fun TxTextButton(
+    label: String,
+    primary: Boolean = true,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .height(Tx.buttonHSmall)
+            .alpha(if (enabled) 1f else 0.35f)
+            .clip(Tx.pillShape)
+            .pressClickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            color = if (primary) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 统一图标按钮：无水波纹、.press 缩放；触控区由 modifier 定（40/44 两档）。 */
+@Composable
+fun TxIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier
+            .alpha(if (enabled) 1f else 0.35f)
+            .pressClickable(enabled = enabled, scale = 0.92f) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+
+/** 输入框统一色：聚焦玫红边、常态 --border、底 surface（与卡片同层）。 */
+@Composable
+fun txTextFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor = txBorder(),
+    focusedLabelColor = MaterialTheme.colorScheme.primary,
+    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    cursorColor = MaterialTheme.colorScheme.primary,
+    focusedContainerColor = MaterialTheme.colorScheme.surface,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
 /** 封面图：网络 URL 或本地文件；失败/为空显示雪花占位（不用单字占位）。 */
 @Composable
 fun CoverImage(
@@ -123,7 +300,6 @@ fun CoverImage(cover: String, size: androidx.compose.ui.unit.Dp, radius: android
 /** 来源徽章（空间版）：fill 底 + dim 字，10px，圆角 4，px-1.5 leading-4。 */
 @Composable
 fun SourceBadge(source: Source) {
-    val dark = MaterialTheme.colorScheme.background == InkBg
     Text(
         source.label,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -131,11 +307,8 @@ fun SourceBadge(source: Source) {
         fontWeight = FontWeight.Medium,
         lineHeight = 16.sp,
         modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(
-                if (dark) Color.White.copy(alpha = 0.075f)
-                else Color(0xFF17181C).copy(alpha = 0.055f)
-            )
+            .clip(RoundedCornerShape(Tx.radiusBadge))
+            .background(txFill())
             .padding(horizontal = 6.dp),
     )
 }
@@ -161,7 +334,6 @@ fun TrackRow(
 ) {
     // 空间版 TrackRow：h-[60px] gap-3 px-1 hairline 下边框，当前行 rounded-xl accent-soft；
     // 封面 44 r8，歌名 t-song 15/500，副行 t-sub 13 dim，徽章 10px。
-    val dark = MaterialTheme.colorScheme.background == InkBg
     val accent = MaterialTheme.colorScheme.primary
     Row(
         Modifier
@@ -170,14 +342,14 @@ fun TrackRow(
             .padding(horizontal = 20.dp)
             .clip(RoundedCornerShape(if (isCurrent) 12.dp else 0.dp))
             .background(
-                if (isCurrent) accent.copy(alpha = if (dark) 0.15f else 0.10f)
+                if (isCurrent) txAccentSoft()
                 else Color.Transparent
             )
-            .clickable { onPlay() }
+            .pressRowClickable { onPlay() }
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverImage(track.cover, Modifier.size(44.dp), cornerDp = 8)
+        CoverImage(track.cover, Modifier.size(44.dp), cornerDp = 10)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -201,8 +373,8 @@ fun TrackRow(
                     Text(
                         "VIP", color = accent, fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold, lineHeight = 16.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(4.dp))
-                            .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                        modifier = Modifier.clip(RoundedCornerShape(Tx.radiusBadge))
+                            .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(Tx.radiusBadge))
                             .padding(horizontal = 4.dp),
                     )
                 }
@@ -211,7 +383,7 @@ fun TrackRow(
                     Text(
                         "不可播", color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(4.dp))
+                        modifier = Modifier.clip(RoundedCornerShape(Tx.radiusBadge))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                             .padding(horizontal = 6.dp),
                     )
@@ -234,49 +406,49 @@ fun TrackRow(
             )
         }
         if (onHeart != null) {
-            IconButton(onClick = onHeart, modifier = Modifier.size(width = 40.dp, height = 44.dp)) {
+            TxIconButton(onClick = onHeart, modifier = Modifier.size(width = 40.dp, height = 44.dp)) {
                 Icon(
                     if (hearted) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                     contentDescription = if (hearted) "取消红心" else "红心",
                     tint = if (hearted) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.size(19.dp),
+                    modifier = Modifier.size(Tx.iconBtn),
                 )
             }
         }
         if (onMenu != null) {
-            IconButton(onClick = onMenu, modifier = Modifier.size(width = 40.dp, height = 44.dp)) {
+            TxIconButton(onClick = onMenu, modifier = Modifier.size(width = 40.dp, height = 44.dp)) {
                 Icon(
                     Icons.Filled.MoreHoriz, contentDescription = "更多操作",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(Tx.iconBtn),
                 )
             }
         }
         if (onAddNext != null && track.playable && onMenu == null) {
-            IconButton(onClick = onAddNext, modifier = Modifier.size(36.dp)) {
+            TxIconButton(onClick = onAddNext, modifier = Modifier.size(Tx.touchSmall)) {
                 Icon(
                     Icons.Filled.PlaylistAdd, contentDescription = "下一首播放",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(Tx.iconBtn),
                 )
             }
         }
         if (onDownload != null && track.source != Source.LOCAL && onMenu == null) {
             when {
-                downloadProgress != null -> Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                downloadProgress != null -> Box(Modifier.size(Tx.touchSmall), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
                         progress = { if (downloadProgress < 0) 0f else downloadProgress },
-                        modifier = Modifier.size(20.dp), color = accent, strokeWidth = 2.dp,
+                        modifier = Modifier.size(Tx.iconBtn), color = accent, strokeWidth = 2.dp,
                     )
                 }
-                isDownloaded -> Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = "已下载", tint = accent, modifier = Modifier.size(20.dp))
+                isDownloaded -> Box(Modifier.size(Tx.touchSmall), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.CheckCircle, contentDescription = "已下载", tint = accent, modifier = Modifier.size(Tx.iconBtn))
                 }
-                track.playable -> IconButton(onClick = onDownload, modifier = Modifier.size(36.dp)) {
+                track.playable -> TxIconButton(onClick = onDownload, modifier = Modifier.size(Tx.touchSmall)) {
                     Icon(
                         Icons.Filled.Download, contentDescription = "下载离线听",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(Tx.iconBtn),
                     )
                 }
             }
@@ -285,10 +457,7 @@ fun TrackRow(
     // hairline
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp)
-            .background(
-                if (dark) Color.White.copy(alpha = 0.065f)
-                else Color(0xFF17181C).copy(alpha = 0.07f)
-            )
+            .background(txHairline())
     )
 }
 
@@ -622,18 +791,18 @@ fun festivalCards(now: Calendar = Calendar.getInstance()): FestivalCards {
 fun CircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    sizeDp: Int = 48,
+    sizeDp: Int = 44,
     content: @Composable () -> Unit,
 ) {
-    val dark = MaterialTheme.colorScheme.background == InkBg
+    val dark = txDark()
     Box(
         modifier
             .size(sizeDp.dp)
-            .shadow(if (dark) 0.dp else 5.dp, CircleShape, clip = false)
+            .shadow(if (dark) Tx.shadowCardDark else 5.dp, CircleShape, clip = false)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape)
-            .clickable { onClick() },
+            .border(1.dp, txBorder(), CircleShape)
+            .pressClickable { onClick() },
         contentAlignment = Alignment.Center,
     ) { content() }
 }
@@ -675,15 +844,15 @@ fun AvatarCircle(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
-    val dark = MaterialTheme.colorScheme.background == InkBg
+    val dark = txDark()
     Box(
         modifier
             .size(sizeDp.dp)
-            .shadow(if (dark) 0.dp else 5.dp, CircleShape, clip = false)
+            .shadow(if (dark) Tx.shadowCardDark else 5.dp, CircleShape, clip = false)
             .clip(CircleShape)
-            .background(if (dark) Rose.copy(alpha = 0.18f) else PinkSoft)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape)
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
+            .background(if (dark) txAccentSoft() else PinkSoft)
+            .border(1.dp, txBorder(), CircleShape)
+            .then(if (onClick != null) Modifier.pressClickable { onClick() } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         if (avatar.isNotEmpty()) {
@@ -764,7 +933,7 @@ fun SnowMark(sizeDp: Int = 48, modifier: Modifier = Modifier, onClick: (() -> Un
     Box(
         modifier
             .size(sizeDp.dp)
-            .shadow(if (dark) 0.dp else 5.dp, CircleShape, clip = false)
+            .shadow(if (dark) Tx.shadowCardDark else 5.dp, CircleShape, clip = false)
             .clip(CircleShape)
             .background(
                 Brush.radialGradient(
@@ -773,7 +942,7 @@ fun SnowMark(sizeDp: Int = 48, modifier: Modifier = Modifier, onClick: (() -> Un
                 )
             )
             .border(1.dp, Rose.copy(alpha = if (dark) 0.45f else 0.30f), CircleShape)
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
+            .then(if (onClick != null) Modifier.pressClickable { onClick() } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         SnowflakeMark(Modifier.fillMaxSize(0.90f))
@@ -789,11 +958,14 @@ fun SnowMark(sizeDp: Int = 48, modifier: Modifier = Modifier, onClick: (() -> Un
 @Composable
 fun frostedGlassModifier(shape: RoundedCornerShape): Modifier {
     val dark = MaterialTheme.colorScheme.background == InkBg
-    val surface = MaterialTheme.colorScheme.surface
     val top = if (dark) Color(0xFF181A1F).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.94f)
     val bottom = top
-    val edge = if (dark) Color.White.copy(alpha = 0.10f) else Color(0xFF17181C).copy(alpha = 0.10f)
+    val edge = txBorder()
     return Modifier
+        .shadow(
+            if (dark) Tx.shadowFloatDark else Tx.shadowFloatLight,
+            shape, clip = false,
+        )
         .clip(shape)
         .background(Brush.verticalGradient(listOf(top, bottom)))
         .border(1.dp, edge, shape)
@@ -819,17 +991,17 @@ fun SearchPill(
             .fillMaxWidth()
             .height(48.dp)
             .clickable { focusRequester.requestFocus() }
-            .shadow(if (dark) 0.dp else 6.dp, RoundedCornerShape(24.dp), clip = false)
-            .clip(RoundedCornerShape(24.dp))
+            .shadow(if (dark) 4.dp else 6.dp, Tx.pillShape, clip = false)
+            .clip(Tx.pillShape)
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
+            .border(1.dp, txBorder(), Tx.pillShape)
             .padding(start = 16.dp, end = if (trailing != null) 4.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             Icons.Filled.Search, contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(Tx.iconBtn),
         )
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -837,7 +1009,7 @@ fun SearchPill(
                 Text(
                     placeholder,
                     fontSize = 15.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -879,6 +1051,6 @@ fun PageHeader(title: String, subtitle: String, avatar: String, onAvatar: () -> 
                 )
             }
         }
-        AvatarCircle(avatar, sizeDp = 46, onClick = onAvatar)
+        AvatarCircle(avatar, sizeDp = 44, onClick = onAvatar)
     }
 }

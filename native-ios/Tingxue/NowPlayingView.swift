@@ -103,7 +103,7 @@ struct NowPlayingView: View {
                     .overlay(Circle().stroke(pal.playerGlassBorder, lineWidth: 1))
                     .clipShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
             .accessibilityLabel("收起播放页")
             Spacer()
             Text(title)
@@ -121,7 +121,7 @@ struct NowPlayingView: View {
                     .overlay(Capsule().stroke(pal.playerGlassBorder, lineWidth: 1))
                     .clipShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
             .accessibilityLabel(showLyrics ? "回到封面" : "看歌词")
         }
     }
@@ -162,7 +162,7 @@ struct NowPlayingView: View {
             if app.vinylOn {
                 VinylView(track: track, playing: player.isPlaying, size: size)
             } else {
-                CoverImage(url: track.cover, size: size, corner: 28)
+                CoverImage(url: track.cover, size: size, corner: TX.radiusLarge)
                     .shadow(color: Color.black.opacity(scheme == .dark ? 0.55 : 0.28),
                             radius: 24, y: 12)
                     .scaleEffect(player.isPlaying ? 1 : 0.94)
@@ -192,7 +192,7 @@ struct NowPlayingView: View {
                         .foregroundColor(pal.dim)
                         .lineLimit(1)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
             }
             Spacer()
             Button { app.heartToggle(track) } label: {
@@ -204,7 +204,7 @@ struct NowPlayingView: View {
                     .overlay(Circle().stroke(pal.playerGlassBorder, lineWidth: 1))
                     .clipShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
             .accessibilityLabel(app.hearted(track) ? "取消红心" : "红心")
         }
         .frame(maxWidth: 360)
@@ -269,11 +269,11 @@ struct NowPlayingView: View {
             .padding(.horizontal, 16).padding(.vertical, 10)
             .frame(maxWidth: 360)
             .background(pal.playerGlass)
-            .overlay(RoundedRectangle(cornerRadius: 20)
+            .overlay(RoundedRectangle(cornerRadius: TX.radiusCard)
                 .stroke(pal.playerGlassBorder, lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .clipShape(RoundedRectangle(cornerRadius: TX.radiusCard))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TXPressStyle())
         .accessibilityLabel("打开歌词")
     }
 
@@ -308,7 +308,7 @@ struct NowPlayingView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
             .accessibilityLabel("播放模式：\(player.mode.label)")
             Spacer()
             Button { player.prev() } label: {
@@ -318,7 +318,7 @@ struct NowPlayingView: View {
                     .frame(width: 48, height: 48)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
             .accessibilityLabel("上一首")
             Spacer()
             Button { player.toggle() } label: {
@@ -339,7 +339,7 @@ struct NowPlayingView: View {
                     }
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
             .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
             Spacer()
             Button { player.next() } label: {
@@ -349,7 +349,7 @@ struct NowPlayingView: View {
                     .frame(width: 48, height: 48)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
             .accessibilityLabel("下一首")
             Spacer()
             Button { showQueue = true } label: {
@@ -370,7 +370,7 @@ struct NowPlayingView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
             .accessibilityLabel("播放队列，共 \(player.queue.count) 首")
         }
         .frame(maxWidth: 360)
@@ -475,7 +475,7 @@ struct NowPlayingView: View {
         Button(action: action) {
             secondaryLabel(icon: icon, label: label, active: active)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TXPressStyle())
     }
 
     private func secondaryLabel(icon: String, label: String,
@@ -507,9 +507,9 @@ struct NowPlayingView: View {
                         .overlay(Circle().stroke(pal.playerGlassBorder, lineWidth: 1))
                         .clipShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
                 .accessibilityLabel("回到封面")
-                CoverImage(url: track.cover, size: 44, corner: 10)
+                CoverImage(url: track.cover, size: 44, corner: TX.radiusCover)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.title)
                         .font(.system(size: 17, weight: .bold))
@@ -529,7 +529,7 @@ struct NowPlayingView: View {
                         .overlay(Capsule().stroke(pal.playerGlassBorder, lineWidth: 1))
                         .clipShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
                 .accessibilityLabel(showTrans ? "隐藏翻译" : "显示翻译")
             }
             .padding(.horizontal, 20)
@@ -591,7 +591,7 @@ struct NowPlayingView: View {
                 UIColor.black.withAlphaComponent(0.45).setFill()
                 cg.fill(CGRect(origin: .zero, size: size))
                 let coverRect = CGRect(x: 140, y: 150, width: 800, height: 800)
-                let path = UIBezierPath(roundedRect: coverRect, cornerRadius: 48)
+                let path = UIBezierPath(roundedRect: coverRect, cornerRadius: TX.radiusBadge8)
                 cg.saveGState()
                 path.addClip()
                 coverImage.draw(in: coverRect)
@@ -740,7 +740,7 @@ struct QueueView: View {
                                     .padding(.horizontal, 12)
                                     .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(TXPressStyle())
                         }
                     }
                     .padding(.bottom, 8)
@@ -760,7 +760,7 @@ struct QueueView: View {
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 18)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(TXPressStyle())
                         }
                     }
                 }
@@ -785,7 +785,7 @@ struct QueueView: View {
         return HStack(spacing: 12) {
             Button { player.jump(to: i) } label: {
                 HStack(spacing: 12) {
-                    CoverImage(url: track.cover, size: 44, corner: 8)
+                    CoverImage(url: track.cover, size: 44, corner: TX.radiusCover)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(track.title)
                             .font(isCurrent
@@ -803,7 +803,7 @@ struct QueueView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressRowStyle())
             HStack(spacing: 0) {
                 queueButton(icon: "chevron.up", label: "上移") {
                     player.moveInQueue(from: i, to: i - 1)
@@ -819,7 +819,7 @@ struct QueueView: View {
         .padding(.horizontal, 4)
         .frame(height: 56)
         .background(isCurrent ? pal.accentSoft : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: isCurrent ? 12 : 0))
+        .clipShape(RoundedRectangle(cornerRadius: isCurrent ? TX.radiusCover : 0))
         .overlay(alignment: .bottom) {
             Rectangle().fill(pal.hairline).frame(height: 1)
                 .opacity(isCurrent ? 0 : 1)
@@ -835,7 +835,7 @@ struct QueueView: View {
                 .frame(width: 36, height: 40)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TXPressStyle())
         .accessibilityLabel(label)
     }
 }

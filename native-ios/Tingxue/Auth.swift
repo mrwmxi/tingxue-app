@@ -154,10 +154,10 @@ struct LoginView: View {
                         .padding(.top, 6)
 
                     ZStack {
-                        RoundedRectangle(cornerRadius: 26).fill(pal.surfaceElevated)
-                            .overlay(RoundedRectangle(cornerRadius: 26)
+                        RoundedRectangle(cornerRadius: TX.radiusLarge).fill(pal.surfaceElevated)
+                            .overlay(RoundedRectangle(cornerRadius: TX.radiusLarge)
                                 .stroke(pal.border, lineWidth: 1))
-                        RoundedRectangle(cornerRadius: 18).fill(Color.white)
+                        RoundedRectangle(cornerRadius: TX.radiusCard).fill(Color.white)
                             .padding(12)
                         if let img = qrImage {
                             Image(uiImage: img)
@@ -190,7 +190,7 @@ struct LoginView: View {
                                 .frame(maxWidth: .infinity).frame(height: 44)
                                 .background(pal.accent).clipShape(Capsule())
                         }
-                        .buttonStyle(.plain).disabled(loginURL.isEmpty)
+                        .buttonStyle(TXPressStyle()).disabled(loginURL.isEmpty)
                         HStack(spacing: 8) {
                             Button { Task { await manualCheck() } } label: {
                                 Text(checking ? "检查中…" : "我已授权，检查状态")
@@ -199,7 +199,7 @@ struct LoginView: View {
                                     .frame(maxWidth: .infinity).frame(height: 44)
                                     .background(pal.fill).clipShape(Capsule())
                             }
-                            .buttonStyle(.plain).disabled(checking || currentKey.isEmpty)
+                            .buttonStyle(TXPressStyle()).disabled(checking || currentKey.isEmpty)
                             Button { Task { await start() } } label: {
                                 Text(busy ? "生成中…" : "刷新二维码")
                                     .font(.system(size: 15, weight: .semibold))
@@ -207,7 +207,7 @@ struct LoginView: View {
                                     .frame(maxWidth: .infinity).frame(height: 44)
                                     .background(pal.fill).clipShape(Capsule())
                             }
-                            .buttonStyle(.plain).disabled(busy)
+                            .buttonStyle(TXPressStyle()).disabled(busy)
                         }
                         Button("复制链接") {
                             UIPasteboard.general.string = loginURL

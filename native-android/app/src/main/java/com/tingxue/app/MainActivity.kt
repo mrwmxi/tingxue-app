@@ -18,7 +18,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,21 +76,18 @@ import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -881,7 +877,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                     fontSize = 14.sp, fontWeight = FontWeight.Medium,
                     modifier = Modifier
                         .padding(horizontal = 24.dp)
-                        .then(frostedGlassModifier(RoundedCornerShape(50)))
+                        .then(frostedGlassModifier(Tx.pillShape))
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 )
             }
@@ -998,14 +994,14 @@ private fun MiniPlayer(
         (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
     Box(
         Modifier.fillMaxWidth().height(64.dp)
-            .then(frostedGlassModifier(RoundedCornerShape(22.dp)))
-            .clickable { onOpen() }
+            .then(frostedGlassModifier(RoundedCornerShape(Tx.radiusLarge)))
+            .pressRowClickable { onOpen() }
     ) {
         Row(
             Modifier.fillMaxSize().padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CoverImage(track.cover, 44.dp, radius = 10.dp)
+            CoverImage(track.cover, 44.dp, radius = Tx.radiusCover)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -1024,34 +1020,34 @@ private fun MiniPlayer(
             Box(
                 Modifier.size(44.dp).clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
-                    .clickable { onToggle() },
+                    .pressClickable { onToggle() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     contentDescription = if (state.isPlaying) "暂停" else "播放",
-                    tint = Color.White, modifier = Modifier.size(24.dp),
+                    tint = Color.White, modifier = Modifier.size(Tx.iconMain),
                 )
             }
             Box(
-                Modifier.width(36.dp).height(44.dp).clickable { onNext() },
+                Modifier.width(36.dp).height(44.dp).pressClickable { onNext() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Filled.SkipNext, contentDescription = "下一首",
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(Tx.iconMain),
                 )
             }
             Box(
-                Modifier.width(36.dp).height(44.dp).clickable { onLyrics() },
+                Modifier.width(36.dp).height(44.dp).pressClickable { onLyrics() },
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         Icons.Filled.Lyrics, contentDescription = "歌词",
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(19.dp),
+                        modifier = Modifier.size(Tx.iconBtn),
                     )
                     Text(
                         "词", fontSize = 10.sp, lineHeight = 12.sp,
@@ -1061,13 +1057,13 @@ private fun MiniPlayer(
                 }
             }
             Box(
-                Modifier.width(40.dp).height(44.dp).clickable { onQueue() },
+                Modifier.width(40.dp).height(44.dp).pressClickable { onQueue() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Filled.QueueMusic, contentDescription = "播放队列",
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(Tx.iconBar),
                 )
                 if (state.queue.size > 1) {
                     Text(
@@ -1075,7 +1071,7 @@ private fun MiniPlayer(
                         fontSize = 9.sp, lineHeight = 11.sp,
                         fontWeight = FontWeight.Bold, color = Color.White,
                         modifier = Modifier.align(Alignment.TopEnd)
-                            .clip(RoundedCornerShape(50))
+                            .clip(Tx.pillShape)
                             .background(MaterialTheme.colorScheme.primary)
                             .padding(horizontal = 4.dp, vertical = 1.dp),
                     )
@@ -1085,7 +1081,7 @@ private fun MiniPlayer(
         // 进度线 3px
         Box(
             Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp)
-                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                .background(MaterialTheme.colorScheme.outlineVariant)
         ) {
             Box(
                 Modifier.fillMaxHeight().fillMaxWidth(fraction)
@@ -1107,7 +1103,7 @@ private fun TabCapsule(tab: Tab, onSelect: (Tab) -> Unit) {
     )
     Row(
         Modifier.fillMaxWidth().height(56.dp)
-            .then(frostedGlassModifier(RoundedCornerShape(22.dp)))
+            .then(frostedGlassModifier(RoundedCornerShape(Tx.radiusLarge)))
             .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1117,12 +1113,13 @@ private fun TabCapsule(tab: Tab, onSelect: (Tab) -> Unit) {
             val color = if (active) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant
             Column(
-                Modifier.weight(1f).fillMaxHeight().clickable { onSelect(t) },
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(Tx.radiusCard))
+                        .pressRowClickable { onSelect(t) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 Icon(icon, contentDescription = label, tint = color,
-                    modifier = Modifier.size(22.dp))
+                    modifier = Modifier.size(Tx.iconBar))
                 Text(label, fontSize = 11.sp, lineHeight = 14.sp,
                     fontWeight = FontWeight.Medium, color = color)
                 Box(
@@ -1158,7 +1155,7 @@ private fun ArtistScreen(
             Modifier.padding(start = 16.dp, end = 20.dp, top = 52.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CircleButton(onClick = onBack, sizeDp = 44) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
+            CircleButton(onClick = onBack, sizeDp = 44) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(Tx.iconBar)) }
             Spacer(Modifier.weight(1f))
             Text("歌手", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -1172,7 +1169,7 @@ private fun ArtistScreen(
         val a = detail.artist
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CoverImage(a.cover, 96.dp, radius = 48.dp)
+                CoverImage(a.cover, 96.dp, radius = 999.dp)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(a.name, fontSize = 24.sp, fontWeight = FontWeight.Bold,
@@ -1184,23 +1181,11 @@ private fun ArtistScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     val followed = a.followed
-                    Box(
-                        Modifier.height(38.dp).clip(RoundedCornerShape(50))
-                            .background(
-                                if (followed) MaterialTheme.colorScheme.surfaceVariant
-                                else MaterialTheme.colorScheme.primary
-                            )
-                            .clickable {
-                                if (profile == null) onLogin() else onFollow(a.id, !followed)
-                            }
-                            .padding(horizontal = 18.dp),
-                        contentAlignment = Alignment.Center,
+                    PillButton(
+                        if (followed) "已关注" else "关注歌手",
+                        filled = !followed, small = true,
                     ) {
-                        Text(
-                            if (followed) "已关注" else "关注歌手",
-                            fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            color = if (followed) MaterialTheme.colorScheme.onSurface else Color.White,
-                        )
+                        if (profile == null) onLogin() else onFollow(a.id, !followed)
                     }
                 }
             }
@@ -1271,7 +1256,7 @@ private fun AlbumScreen(
             Modifier.padding(start = 16.dp, end = 20.dp, top = 52.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CircleButton(onClick = onBack, sizeDp = 44) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp)) }
+            CircleButton(onClick = onBack, sizeDp = 44) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(Tx.iconBar)) }
             Spacer(Modifier.weight(1f))
             Text("专辑", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -1286,7 +1271,7 @@ private fun AlbumScreen(
         val albumTracks = detail.second
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             Row {
-                CoverImage(al.cover, 112.dp, radius = 16.dp)
+                CoverImage(al.cover, 112.dp, radius = Tx.radiusCard)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(al.name, fontSize = 22.sp, lineHeight = 28.sp,
@@ -1296,7 +1281,7 @@ private fun AlbumScreen(
                     Text(
                         al.artist, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable(enabled = al.artistId > 0) { onArtist(al.artistId) },
+                        modifier = Modifier.pressClickable(enabled = al.artistId > 0) { onArtist(al.artistId) },
                     )
                     Text(
                         listOfNotNull(
@@ -1351,10 +1336,10 @@ private fun PlaylistGrid(items: List<GridItem>, onOpen: (Long) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 row.forEach { item ->
                     Column(
-                        Modifier.weight(1f).clickable { onOpen(item.id) }
+                        Modifier.weight(1f).pressClickable { onOpen(item.id) }
                     ) {
                         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                            CoverImage(item.cover, 120.dp, radius = 12.dp,
+                            CoverImage(item.cover, 120.dp, radius = Tx.radiusCover,
                                 modifier = Modifier.fillMaxSize())
                         }
                         Spacer(Modifier.height(8.dp))
@@ -1390,46 +1375,15 @@ private fun SectionHeader(
             color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
         if (action != null && onAction != null) {
             Row(
-                Modifier.clip(RoundedCornerShape(50)).clickable { onAction() }
+                Modifier.clip(Tx.pillShape).pressClickable { onAction() }
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(action, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary)
                 Icon(Icons.Filled.ChevronRight, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Tx.iconMd))
             }
-        }
-    }
-}
-
-@Composable
-private fun PillButton(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    filled: Boolean,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    Box(
-        Modifier.height(44.dp).clip(RoundedCornerShape(50))
-            .background(
-                if (filled) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.surfaceVariant
-            )
-            .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 20.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) {
-                Icon(icon, contentDescription = null,
-                    tint = if (filled) Color.White else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-            }
-            Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                color = if (filled) Color.White else MaterialTheme.colorScheme.onSurface)
         }
     }
 }
@@ -1463,13 +1417,17 @@ private fun TrackMenuSheet(
 ) {
     val scope = rememberCoroutineScope()
     var showCollect by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = Tx.radiusLarge, topEnd = Tx.radiusLarge),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
         Column(Modifier.padding(bottom = 28.dp)) {
             Row(
                 Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CoverImage(track.cover, 52.dp, radius = 10.dp)
+                CoverImage(track.cover, 52.dp, radius = Tx.radiusCover)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(track.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
@@ -1557,7 +1515,7 @@ private fun MenuRow(label: String, danger: Boolean = false, onClick: () -> Unit)
         label, fontSize = 15.sp,
         color = if (danger) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth().clickable { onClick() }
+        modifier = Modifier.fillMaxWidth().pressRowClickable { onClick() }
             .padding(horizontal = 20.dp, vertical = 14.dp),
     )
 }
@@ -1580,7 +1538,11 @@ private fun CommentsSheet(
         try { data = Api.fetchComments(track.sid.toLongOrNull() ?: 0) }
         catch (e: Exception) { error = e.message ?: "评论加载失败" }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = Tx.radiusLarge, topEnd = Tx.radiusLarge),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
         Column(
             Modifier.fillMaxHeight(0.85f).padding(horizontal = 20.dp).padding(bottom = 20.dp)
         ) {
@@ -1636,7 +1598,8 @@ private fun CommentsSheet(
                         value = draft, onValueChange = { draft = it },
                         placeholder = { Text("写下你的评论…") },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(16.dp), maxLines = 3,
+                        shape = RoundedCornerShape(Tx.radiusCard), maxLines = 3,
+                        colors = txTextFieldColors(),
                     )
                     Spacer(Modifier.width(10.dp))
                     PillButton(if (posting) "发送中…" else "发送", filled = true,
@@ -1663,7 +1626,7 @@ private fun CommentRow(c: SongComment, canLike: Boolean, onLike: (Boolean) -> Un
     var liked by remember(c.id) { mutableStateOf(c.liked) }
     var count by remember(c.id) { mutableStateOf(c.likedCount) }
     Row(Modifier.padding(vertical = 10.dp)) {
-        CoverImage(c.avatarUrl, 36.dp, radius = 18.dp)
+        CoverImage(c.avatarUrl, 36.dp, radius = 999.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(c.nickname, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -1682,7 +1645,7 @@ private fun CommentRow(c: SongComment, canLike: Boolean, onLike: (Boolean) -> Un
         }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.clickable(enabled = canLike) {
+            modifier = Modifier.pressClickable(enabled = canLike) {
                 liked = !liked
                 count += if (liked) 1 else -1
                 onLike(liked)
@@ -1693,7 +1656,7 @@ private fun CommentRow(c: SongComment, canLike: Boolean, onLike: (Boolean) -> Un
                 contentDescription = "赞",
                 tint = if (liked) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(Tx.iconMd),
             )
             Text("$count", fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1716,7 +1679,8 @@ private fun MvDialog(track: Track, onDismiss: () -> Unit, onToast: (String) -> U
     ) {
         Column(
             Modifier.fillMaxWidth().padding(16.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusLarge), clip = false)
+            .clip(RoundedCornerShape(Tx.radiusLarge))
                 .background(MaterialTheme.colorScheme.surface)
                 .padding(16.dp)
         ) {
@@ -1729,7 +1693,7 @@ private fun MvDialog(track: Track, onDismiss: () -> Unit, onToast: (String) -> U
                     Text(info?.artist ?: track.artist, fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                CircleButton(onClick = onDismiss, sizeDp = 40) { Icon(Icons.Filled.Close, contentDescription = "关闭", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp)) }
+                CircleButton(onClick = onDismiss, sizeDp = 40) { Icon(Icons.Filled.Close, contentDescription = "关闭", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(Tx.iconBtn)) }
             }
             Spacer(Modifier.height(12.dp))
             when {
@@ -1752,7 +1716,7 @@ private fun MvDialog(track: Track, onDismiss: () -> Unit, onToast: (String) -> U
                         }
                     },
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(16.dp)),
+                        .clip(RoundedCornerShape(Tx.radiusCard)),
                 )
             }
         }
@@ -1823,7 +1787,7 @@ private fun HomeScreen(
         Column(Modifier.padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(52.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SnowflakeMark(Modifier.size(21.dp))
+                SnowflakeMark(Modifier.size(Tx.iconBar))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -1857,24 +1821,24 @@ private fun HomeScreen(
                     },
                     fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.clickable { onOpenPlayer() },
+                    modifier = Modifier.pressClickable { onOpenPlayer() },
                 )
             }
             Spacer(Modifier.height(20.dp))
             // 搜索入口 h48 全胶囊
             Row(
                 Modifier.fillMaxWidth().height(48.dp)
-                    .clip(RoundedCornerShape(50))
+                    .clip(Tx.pillShape)
                     .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                        RoundedCornerShape(50))
-                    .clickable { onSearchTab() }
+                    .border(1.dp, MaterialTheme.colorScheme.outline,
+                        Tx.pillShape)
+                    .pressClickable { onSearchTab() }
                     .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Filled.Search, contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp))
+                    modifier = Modifier.size(Tx.iconMd))
                 Spacer(Modifier.width(10.dp))
                 Text("搜歌曲、歌单、歌手、专辑…", fontSize = 15.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1883,18 +1847,18 @@ private fun HomeScreen(
             if (fest.showChristmasCard) {
                 Spacer(Modifier.height(20.dp))
                 Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Tx.radiusLarge))
                         .background(
                             Brush.linearGradient(
                                 listOf(Color(0xFF173D2A), Color(0xFF1D5240), Color(0xFF5C2320))
                             )
                         )
-                        .clickable { onChristmas() }
+                        .pressClickable { onChristmas() }
                         .padding(20.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            Modifier.size(44.dp).clip(RoundedCornerShape(16.dp))
+                            Modifier.size(44.dp).clip(RoundedCornerShape(Tx.radiusCard))
                                 .background(Color.White.copy(alpha = 0.12f)),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1909,7 +1873,7 @@ private fun HomeScreen(
                                 color = Color.White.copy(alpha = 0.75f))
                         }
                         Box(
-                            Modifier.height(36.dp).clip(RoundedCornerShape(50))
+                            Modifier.height(Tx.buttonHSmall).clip(Tx.pillShape)
                                 .background(Color.White)
                                 .padding(horizontal = 16.dp),
                             contentAlignment = Alignment.Center,
@@ -1937,16 +1901,17 @@ private fun HomeScreen(
             if (profile != null && hero != null) {
                 SectionHeader("今日推荐", action = "查看全部", onAction = onViewAll)
                 Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                    Modifier.fillMaxWidth().shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusLarge), clip = false)
+            .clip(RoundedCornerShape(Tx.radiusLarge))
                         .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                            RoundedCornerShape(24.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outline,
+                            RoundedCornerShape(Tx.radiusLarge))
                         .padding(16.dp)
                 ) {
                     Column {
                         Row {
-                            Box(Modifier.size(104.dp).clickable { onPlay(daily, hero) }) {
-                                CoverImage(hero.cover, 104.dp, radius = 16.dp)
+                            Box(Modifier.size(104.dp).pressClickable { onPlay(daily, hero) }) {
+                                CoverImage(hero.cover, 104.dp, radius = Tx.radiusCard)
                                 Box(
                                     Modifier.align(Alignment.BottomEnd).padding(8.dp)
                                         .size(36.dp).clip(CircleShape)
@@ -1954,7 +1919,7 @@ private fun HomeScreen(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(Icons.Filled.PlayArrow, contentDescription = "播放",
-                                        tint = Color.White, modifier = Modifier.size(20.dp))
+                                        tint = Color.White, modifier = Modifier.size(Tx.iconBtn))
                                 }
                             }
                             Spacer(Modifier.width(16.dp))
@@ -1998,10 +1963,11 @@ private fun HomeScreen(
                 }
             } else if (profile == null) {
                 Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                    Modifier.fillMaxWidth().shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusLarge), clip = false)
+            .clip(RoundedCornerShape(Tx.radiusLarge))
                         .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                            RoundedCornerShape(24.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outline,
+                            RoundedCornerShape(Tx.radiusLarge))
                         .padding(20.dp)
                 ) {
                     Column {
@@ -2117,7 +2083,8 @@ private fun HomeScreen(
                 OutlinedTextField(
                     value = addLink, onValueChange = { addLink = it },
                     placeholder = { Text("歌曲链接或 ID") },
-                    singleLine = true, shape = RoundedCornerShape(16.dp),
+                    singleLine = true, shape = RoundedCornerShape(Tx.radiusCard),
+                    colors = txTextFieldColors(),
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(10.dp))
@@ -2142,21 +2109,22 @@ private fun HomeScreen(
             }
             Spacer(Modifier.height(20.dp))
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                Modifier.fillMaxWidth().shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusCard), clip = false)
+            .clip(RoundedCornerShape(Tx.radiusCard))
                     .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                        RoundedCornerShape(20.dp))
-                    .clickable { onGoLocal() }
+                    .border(1.dp, MaterialTheme.colorScheme.outline,
+                        RoundedCornerShape(Tx.radiusCard))
+                    .pressClickable { onGoLocal() }
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier.size(44.dp).clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                        .background(txAccentSoft()),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Filled.LibraryMusic, contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Tx.iconBar))
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
@@ -2191,21 +2159,22 @@ private fun QuickCard(
     onClick: () -> Unit,
 ) {
     Column(
-        modifier.clip(RoundedCornerShape(16.dp))
+        modifier.shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusCard), clip = false)
+            .clip(RoundedCornerShape(Tx.radiusCard))
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                RoundedCornerShape(16.dp))
-            .clickable { onClick() }
+            .border(1.dp, MaterialTheme.colorScheme.outline,
+                RoundedCornerShape(Tx.radiusCard))
+            .pressClickable { onClick() }
             .padding(vertical = 14.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             Modifier.size(40.dp).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                .background(txAccentSoft()),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = label,
-                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp))
+                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Tx.iconBar))
         }
         Spacer(Modifier.height(8.dp))
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
@@ -2225,17 +2194,18 @@ private fun EntryCard(
     onClick: () -> Unit,
 ) {
     Row(
-        modifier.clip(RoundedCornerShape(20.dp))
+        modifier.shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusCard), clip = false)
+            .clip(RoundedCornerShape(Tx.radiusCard))
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                RoundedCornerShape(20.dp))
-            .clickable { onClick() }
+            .border(1.dp, MaterialTheme.colorScheme.outline,
+                RoundedCornerShape(Tx.radiusCard))
+            .pressClickable { onClick() }
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (heartTile) {
             Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
+                Modifier.size(48.dp).clip(RoundedCornerShape(Tx.radiusCover))
                     .background(MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2243,7 +2213,7 @@ private fun EntryCard(
                     tint = Color.White, modifier = Modifier.size(24.dp))
             }
         } else {
-            CoverImage(cover, 48.dp, radius = 12.dp)
+            CoverImage(cover, 48.dp, radius = Tx.radiusCover)
         }
         Spacer(Modifier.width(12.dp))
         Column {
@@ -2280,7 +2250,7 @@ private fun CollectionScreen(
         ) {
             CircleButton(onClick = onBack, sizeDp = 44) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回",
-                    tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+                    tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(Tx.iconBar))
             }
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
@@ -2344,19 +2314,20 @@ private fun CollectionScreen(
 @Composable
 private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+        Modifier.clip(RoundedCornerShape(Tx.radiusCover))
+            .background(txFill())
+            .border(1.dp, txBorder(), RoundedCornerShape(Tx.radiusCover))
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         options.forEachIndexed { i, label ->
             Box(
-                Modifier.height(36.dp).clip(RoundedCornerShape(8.dp))
+                Modifier.height(36.dp).clip(RoundedCornerShape(Tx.radiusBadge))
                     .background(
                         if (i == selected) MaterialTheme.colorScheme.surface
                         else Color.Transparent
                     )
-                    .clickable { onSelect(i) }
+                    .pressClickable { onSelect(i) }
                     .padding(horizontal = 18.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2398,7 +2369,7 @@ private fun ChristmasListScreen(
             Column {
                 CircleButton(onClick = onBack, sizeDp = 44) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回",
-                        tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+                        tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(Tx.iconBar))
                 }
                 Spacer(Modifier.height(16.dp))
                 Text("圣诞歌单", fontSize = 28.sp, fontWeight = FontWeight(750), color = Color.White)
@@ -2494,16 +2465,16 @@ private fun SearchScreen(
         Column(Modifier.padding(horizontal = 20.dp)) {
             Row(
                 Modifier.fillMaxWidth().height(48.dp)
-                    .clip(RoundedCornerShape(50))
+                    .clip(Tx.pillShape)
                     .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                        RoundedCornerShape(50))
+                    .border(1.dp, MaterialTheme.colorScheme.outline,
+                        Tx.pillShape)
                     .padding(start = 18.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Filled.Search, contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp))
+                    modifier = Modifier.size(Tx.iconMd))
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) {
@@ -2528,35 +2499,36 @@ private fun SearchScreen(
                 }
                 if (query.isNotEmpty()) {
                     Box(
-                        Modifier.size(36.dp).clip(CircleShape)
-                            .clickable { onQueryChange(""); showSuggest = false },
+                        Modifier.size(Tx.touchSmall).clip(CircleShape)
+                            .pressClickable { onQueryChange(""); showSuggest = false },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Filled.Close, contentDescription = "清空",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp))
+                            modifier = Modifier.size(Tx.iconMd))
                     }
                 }
             }
             if (showSuggest && suggestions.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    Modifier.fillMaxWidth().shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusCard), clip = false)
+            .clip(RoundedCornerShape(Tx.radiusCard))
                         .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                            RoundedCornerShape(16.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outline,
+                            RoundedCornerShape(Tx.radiusCard))
                         .padding(vertical = 6.dp)
                 ) {
                     suggestions.take(8).forEach { s ->
                         Row(
                             Modifier.fillMaxWidth()
-                                .clickable { showSuggest = false; onHot(s) }
+                                .pressClickable { showSuggest = false; onHot(s) }
                                 .padding(horizontal = 16.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Filled.Search, contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp))
+                                modifier = Modifier.size(Tx.iconSm))
                             Spacer(Modifier.width(10.dp))
                             Text(s, fontSize = 14.sp, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -2593,7 +2565,7 @@ private fun SearchScreen(
                             modifier = Modifier.weight(1f))
                         Text("清空", fontSize = 14.sp, fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable { onClearHistory() }
+                            modifier = Modifier.pressClickable { onClearHistory() }
                                 .padding(6.dp))
                     }
                     Spacer(Modifier.height(10.dp))
@@ -2610,7 +2582,7 @@ private fun SearchScreen(
                     hotKeywords.take(15).forEachIndexed { i, kw ->
                         Row(
                             Modifier.fillMaxWidth().height(48.dp)
-                                .clickable { onHot(kw) },
+                                .pressClickable { onHot(kw) },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -2651,10 +2623,10 @@ private fun SearchScreen(
                         neteaseResult.artists.forEach { a ->
                             Row(
                                 Modifier.fillMaxWidth().height(64.dp)
-                                    .clickable { onArtist(a.id) },
+                                    .pressClickable { onArtist(a.id) },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                CoverImage(a.cover, 48.dp, radius = 24.dp)
+                                CoverImage(a.cover, 48.dp, radius = 999.dp)
                                 Spacer(Modifier.width(14.dp))
                                 Column {
                                     Text(a.name, fontSize = 15.sp,
@@ -2698,7 +2670,7 @@ private fun SearchScreen(
                             fontSize = 12.sp, lineHeight = 17.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(Tx.radiusCard))
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .padding(12.dp),
                         )
@@ -2745,12 +2717,20 @@ private fun SearchScreen(
 @Composable
 private fun SourceChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.height(36.dp).clip(RoundedCornerShape(50))
-            .background(
-                if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.surfaceVariant
+        Modifier.height(36.dp)
+            .then(
+                if (selected) Modifier.shadow(
+                    Tx.shadowGlow, Tx.pillShape, clip = false,
+                    ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                    spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                ) else Modifier
             )
-            .clickable { onClick() }
+            .clip(Tx.pillShape)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary else txFill()
+            )
+            .then(if (selected) Modifier else Modifier.border(1.dp, txBorder(), Tx.pillShape))
+            .pressClickable { onClick() }
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -2768,9 +2748,10 @@ private fun FlowChips(items: List<String>, onClick: (String) -> Unit) {
     ) {
         items.forEach { s ->
             Box(
-                Modifier.height(40.dp).clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { onClick(s) }
+                Modifier.height(Tx.buttonHSmall).clip(Tx.pillShape)
+                    .background(txFill())
+                    .border(1.dp, txBorder(), Tx.pillShape)
+                    .pressClickable { onClick(s) }
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2842,7 +2823,8 @@ private fun PlaylistsScreen(
                     OutlinedTextField(
                         value = q, onValueChange = { q = it },
                         placeholder = { Text("搜我的歌单") },
-                        singleLine = true, shape = RoundedCornerShape(16.dp),
+                        singleLine = true, shape = RoundedCornerShape(Tx.radiusCard),
+                        colors = txTextFieldColors(),
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(10.dp))
@@ -2898,25 +2880,36 @@ private fun CreatePlaylistDialog(
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(Tx.radiusLarge),
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text("新建歌单") },
         text = {
             Column {
                 OutlinedTextField(
                     value = name, onValueChange = { name = it },
                     placeholder = { Text("歌单名字") },
-                    singleLine = true, shape = RoundedCornerShape(14.dp),
+                    singleLine = true, shape = RoundedCornerShape(Tx.radiusCard),
+                    colors = txTextFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = privacy, onCheckedChange = { privacy = it })
+                    Checkbox(
+                        checked = privacy, onCheckedChange = { privacy = it },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = MaterialTheme.colorScheme.primary,
+                            uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    )
                     Text("设为隐私歌单", fontSize = 14.sp)
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy, onClick = {
-                if (name.isBlank()) { onToast("先给歌单起个名字"); return@TextButton }
+            TxTextButton(
+                if (busy) "创建中…" else "创建", enabled = !busy,
+            ) {
+                if (name.isBlank()) { onToast("先给歌单起个名字"); return@TxTextButton }
                 busy = true
                 scope.launch {
                     try {
@@ -2926,10 +2919,10 @@ private fun CreatePlaylistDialog(
                         onToast(e.message ?: "创建失败")
                     } finally { busy = false }
                 }
-            }) { Text(if (busy) "创建中…" else "创建") }
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TxTextButton("取消", primary = false) { onDismiss() }
         },
     )
 }
@@ -2967,18 +2960,18 @@ private fun PlaylistDetailScreen(
         ) {
             CircleButton(onClick = onBack, sizeDp = 44) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回",
-                    tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+                    tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(Tx.iconBar))
             }
             Spacer(Modifier.weight(1f))
             if (playlist.mine && !playlist.isLiked) {
                 Text("管理", fontSize = 14.sp, fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable { showManage = true }.padding(8.dp))
+                    modifier = Modifier.pressClickable { showManage = true }.padding(8.dp))
             }
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             Row {
-                CoverImage(playlist.cover, 112.dp, radius = 16.dp)
+                CoverImage(playlist.cover, 112.dp, radius = Tx.radiusCard)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(playlist.name, fontSize = 24.sp, lineHeight = 30.sp,
@@ -3036,12 +3029,13 @@ private fun PlaylistDetailScreen(
                 value = q,
                 onValueChange = { q = it },
                 placeholder = { Text("在歌单里搜歌名 / 歌手") },
-                singleLine = true, shape = RoundedCornerShape(16.dp),
+                singleLine = true, shape = RoundedCornerShape(Tx.radiusCard),
+                colors = txTextFieldColors(),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSearchIn(q) }),
                 trailingIcon = {
                     if (q.isNotEmpty()) {
-                        IconButton(onClick = { q = ""; onSearchIn("") }) {
+                        TxIconButton(onClick = { q = ""; onSearchIn("") }) {
                             Icon(Icons.Filled.Close, contentDescription = "清空")
                         }
                     }
@@ -3112,32 +3106,35 @@ private fun ManagePlaylistDialog(
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(Tx.radiusLarge),
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text("管理歌单") },
         text = {
             Column {
                 OutlinedTextField(
                     value = name, onValueChange = { name = it },
                     label = { Text("歌单名") }, singleLine = true,
-                    shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(Tx.radiusCard), modifier = Modifier.fillMaxWidth(),
+                    colors = txTextFieldColors(),
                 )
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = desc, onValueChange = { desc = it },
-                    label = { Text("简介") }, shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("简介") }, shape = RoundedCornerShape(Tx.radiusCard),
+                    modifier = Modifier.fillMaxWidth(), colors = txTextFieldColors(),
                 )
                 Spacer(Modifier.height(16.dp))
                 if (!confirmDelete) {
                     Text("删除歌单", fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { confirmDelete = true }.padding(6.dp))
+                        modifier = Modifier.pressClickable { confirmDelete = true }.padding(6.dp))
                 } else {
                     Text("确定删除「${playlist.name}」？删了就找不回来了。",
                         fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(8.dp))
                     Row {
-                        TextButton(onClick = { confirmDelete = false }) { Text("再想想") }
-                        TextButton(enabled = !busy, onClick = {
+                        TxTextButton("再想想", primary = false) { confirmDelete = false }
+                        TxTextButton("确定删除", enabled = !busy) {
                             busy = true
                             scope.launch {
                                 try {
@@ -3147,13 +3144,16 @@ private fun ManagePlaylistDialog(
                                     onToast(e.message ?: "删除失败")
                                 } finally { busy = false }
                             }
-                        }) { Text("确定删除", color = MaterialTheme.colorScheme.primary) }
+                        }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(enabled = !busy && name.isNotBlank(), onClick = {
+            TxTextButton(
+                if (busy) "保存中…" else "保存",
+                enabled = !busy && name.isNotBlank(),
+            ) {
                 busy = true
                 scope.launch {
                     try {
@@ -3163,9 +3163,9 @@ private fun ManagePlaylistDialog(
                         onToast(e.message ?: "保存失败")
                     } finally { busy = false }
                 }
-            }) { Text(if (busy) "保存中…" else "保存") }
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TxTextButton("取消", primary = false) { onDismiss() } },
     )
 }
 
@@ -3322,14 +3322,8 @@ private fun DownloadsScreen(
                 }
                 Spacer(Modifier.height(12.dp))
                 if (entries.isNotEmpty()) {
-                    Button(
-                        onClick = { downloadedTracks.firstOrNull()?.let { onPlay(downloadedTracks, it) } },
-                        colors = ButtonDefaults.buttonColors(containerColor = Rose),
-                        shape = RoundedCornerShape(28.dp),
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("播放全部下载")
+                    PillButton("播放全部下载", Icons.Filled.PlayArrow, filled = true) {
+                        downloadedTracks.firstOrNull()?.let { onPlay(downloadedTracks, it) }
                     }
                     Spacer(Modifier.height(8.dp))
                 }
@@ -3357,14 +3351,14 @@ private fun DownloadsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        fmtSize(entry.sizeBytes), fontSize = 11.5.sp,
+                        fmtSize(entry.sizeBytes), fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    IconButton(onClick = { onDelete(entry) }, modifier = Modifier.size(34.dp)) {
+                    TxIconButton(onClick = { onDelete(entry) }, modifier = Modifier.size(Tx.touchSmall)) {
                         Icon(
                             Icons.Filled.Delete, contentDescription = "删除下载",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(19.dp),
+                            modifier = Modifier.size(Tx.iconBtn),
                         )
                     }
                 }
@@ -3376,16 +3370,10 @@ private fun DownloadsScreen(
                 Text("本地音乐", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = { picker.launch(arrayOf("audio/*")) },
-                        shape = RoundedCornerShape(28.dp),
-                    ) {
-                        Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("导入文件")
+                    PillButton("导入文件", Icons.Filled.FolderOpen, filled = false) {
+                        picker.launch(arrayOf("audio/*"))
                     }
-                    OutlinedButton(
-                        onClick = {
+                    PillButton("扫描手机音乐", filled = false) {
                             val perm = if (Build.VERSION.SDK_INT >= 33)
                                 Manifest.permission.READ_MEDIA_AUDIO
                             else Manifest.permission.READ_EXTERNAL_STORAGE
@@ -3400,9 +3388,7 @@ private fun DownloadsScreen(
                             } else {
                                 audioPermission.launch(perm)
                             }
-                        },
-                        shape = RoundedCornerShape(28.dp),
-                    ) { Text("扫描手机音乐") }
+                    }
                 }
                 if (localTracks.isEmpty()) {
                     Text(
@@ -3558,7 +3544,7 @@ private fun SettingsScreen(
                         }
                         Text("退出登录", fontSize = 14.sp, fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable { onLogout() }.padding(8.dp))
+                            modifier = Modifier.pressClickable { onLogout() }.padding(8.dp))
                     }
                 } else {
                     Column(Modifier.padding(16.dp)) {
@@ -3614,7 +3600,7 @@ private fun SettingsScreen(
                     if (i > 0) SettingsDivider()
                     Row(
                         Modifier.fillMaxWidth().height(52.dp)
-                            .clickable { onBrChange(value) }
+                            .pressRowClickable { onBrChange(value) }
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -3624,7 +3610,7 @@ private fun SettingsScreen(
                         if (br == value) {
                             Icon(Icons.Filled.Check, contentDescription = "已选",
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp))
+                                modifier = Modifier.size(Tx.iconBtn))
                         }
                     }
                 }
@@ -3671,7 +3657,7 @@ private fun SettingsScreen(
                 SettingsDivider()
                 Row(
                     Modifier.fillMaxWidth().height(56.dp)
-                        .clickable { onOpenDownloads() }
+                        .pressRowClickable { onOpenDownloads() }
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -3737,10 +3723,15 @@ private fun SettingsSection(title: String) {
 @Composable
 private fun SettingsCard(content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+        Modifier.fillMaxWidth()
+            .shadow(
+                if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight,
+                RoundedCornerShape(Tx.radiusLarge), clip = false,
+            )
+            .shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusLarge), clip = false)
+            .clip(RoundedCornerShape(Tx.radiusLarge))
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                RoundedCornerShape(24.dp))
+            .border(1.dp, txBorder(), RoundedCornerShape(Tx.radiusLarge))
     ) { content() }
 }
 
@@ -3748,7 +3739,7 @@ private fun SettingsCard(content: @Composable () -> Unit) {
 private fun SettingsDivider() {
     Box(
         Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp)
-            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+            .background(txHairline())
     )
 }
 
@@ -3776,6 +3767,10 @@ private fun SwitchRow(
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = MaterialTheme.colorScheme.primary,
+                checkedBorderColor = MaterialTheme.colorScheme.primary,
+                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                uncheckedTrackColor = txFill(),
+                uncheckedBorderColor = txBorder(),
             ),
         )
     }
@@ -3845,6 +3840,8 @@ private fun LoginDialog(onDismiss: () -> Unit, onSuccess: (Profile) -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(Tx.radiusLarge),
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text("扫码登录网易云") },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -3854,12 +3851,12 @@ private fun LoginDialog(onDismiss: () -> Unit, onSuccess: (Profile) -> Unit) {
                 )
                 Spacer(Modifier.height(16.dp))
                 Box(
-                    Modifier.clip(RoundedCornerShape(26.dp))
+                    Modifier.clip(RoundedCornerShape(Tx.radiusLarge))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .padding(12.dp)
                 ) {
                     Box(
-                        Modifier.clip(RoundedCornerShape(18.dp))
+                        Modifier.clip(RoundedCornerShape(Tx.radiusCard))
                             .background(Color.White).padding(12.dp)
                     ) {
                         if (key.isNotEmpty()) {
@@ -3890,11 +3887,11 @@ private fun LoginDialog(onDismiss: () -> Unit, onSuccess: (Profile) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Text("刷新二维码", fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { scope.launch { newQr() } }
+                        modifier = Modifier.pressClickable { scope.launch { newQr() } }
                             .padding(6.dp))
                     Text("复制登录链接", fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.pressClickable {
                             val cm = context.getSystemService(
                                 android.content.Context.CLIPBOARD_SERVICE
                             ) as android.content.ClipboardManager
@@ -3910,7 +3907,7 @@ private fun LoginDialog(onDismiss: () -> Unit, onSuccess: (Profile) -> Unit) {
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TxTextButton("取消", primary = false) { onDismiss() }
         },
     )
 }

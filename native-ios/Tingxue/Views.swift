@@ -11,7 +11,7 @@ import AVKit
 
 struct GlassCard<Content: View>: View {
     @Environment(\.colorScheme) var scheme
-    var corner: CGFloat = 24
+    var corner: CGFloat = TX.radiusLarge
     @ViewBuilder var content: Content
     var body: some View {
         let pal = TXPalette.resolve(scheme)
@@ -41,7 +41,7 @@ struct PageHeader: View {
                         .frame(width: 40, height: 40)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
                 .offset(x: -8)
                 .padding(.bottom, 4)
                 .accessibilityLabel("返回")
@@ -80,7 +80,7 @@ struct SectionHead: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(pal.accent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
             }
         }
         .padding(.bottom, 8)
@@ -122,7 +122,7 @@ struct ErrorRetryView: View {
                 .multilineTextAlignment(.center)
             Button(action: onRetry) {
                 HStack(spacing: 6) {
-                    Image(systemName: "arrow.clockwise").font(.system(size: 15))
+                    Image(systemName: "arrow.clockwise").font(.system(size: 16, weight: .semibold))
                     Text("重试")
                 }
                 .font(.system(size: 15, weight: .semibold))
@@ -131,7 +131,7 @@ struct ErrorRetryView: View {
                 .background(pal.accent).clipShape(Capsule())
                 .shadow(color: pal.accent.opacity(0.32), radius: 9, y: 3)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 56)
@@ -146,12 +146,12 @@ struct SkeletonRows: View {
         VStack(spacing: 0) {
             ForEach(0..<n, id: \.self) { i in
                 HStack(spacing: 12) {
-                    RoundedRectangle(cornerRadius: 8).fill(pal.fill)
+                    RoundedRectangle(cornerRadius: TX.radiusCover).fill(pal.fill)
                         .frame(width: 44, height: 44)
                     VStack(alignment: .leading, spacing: 8) {
-                        RoundedRectangle(cornerRadius: 4).fill(pal.fill)
+                        RoundedRectangle(cornerRadius: TX.radiusBadge).fill(pal.fill)
                             .frame(width: CGFloat(150 - (i % 3) * 30), height: 14)
-                        RoundedRectangle(cornerRadius: 4).fill(pal.fill)
+                        RoundedRectangle(cornerRadius: TX.radiusBadge).fill(pal.fill)
                             .frame(width: CGFloat(90 - (i % 2) * 20), height: 12)
                     }
                     Spacer()
@@ -175,7 +175,7 @@ struct PillButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let icon = icon {
-                    Image(systemName: icon).font(.system(size: 15))
+                    Image(systemName: icon).font(.system(size: 16, weight: .semibold))
                 }
                 Text(title)
             }
@@ -187,7 +187,7 @@ struct PillButton: View {
             .clipShape(Capsule())
             .shadow(color: primary ? pal.accent.opacity(0.32) : .clear, radius: 9, y: 3)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TXPressStyle())
         .disabled(disabled)
         .opacity(disabled ? 0.35 : 1)
     }
@@ -241,7 +241,7 @@ struct TrackRow: View {
                 }
             } label: {
                 HStack(spacing: 12) {
-                    CoverImage(url: track.cover, size: 44, corner: 8)
+                    CoverImage(url: track.cover, size: 44, corner: TX.radiusCover)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
                             Text(track.title)
@@ -275,17 +275,17 @@ struct TrackRow: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressRowStyle())
 
             HStack(spacing: 0) {
                 Button { app.heartToggle(track) } label: {
                     Image(systemName: hearted ? "heart.fill" : "heart")
-                        .font(.system(size: 19))
+                        .font(.system(size: 20))
                         .foregroundColor(hearted ? pal.accent : pal.faint)
                         .frame(width: 40, height: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
                 .accessibilityLabel(hearted ? "取消红心 \(track.title)" : "红心 \(track.title)")
                 Button {
                     app.openMenu(track, playlistId: playlistId,
@@ -297,7 +297,7 @@ struct TrackRow: View {
                         .frame(width: 40, height: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
                 .accessibilityLabel("\(track.title) 的更多操作")
             }
             .offset(x: 8)
@@ -305,7 +305,7 @@ struct TrackRow: View {
         .padding(.horizontal, 4)
         .frame(height: 60)
         .background(isCurrent ? pal.accentSoft : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: isCurrent ? 12 : 0))
+        .clipShape(RoundedRectangle(cornerRadius: isCurrent ? TX.radiusCover : 0))
         .overlay(alignment: .bottom) {
             Rectangle().fill(pal.hairline).frame(height: 1)
                 .opacity(isCurrent ? 0 : 1)
@@ -320,9 +320,9 @@ struct TrackRow: View {
             .padding(.horizontal, accent ? 4 : 6)
             .frame(height: 16)
             .background(accent ? Color.clear : pal.fill)
-            .overlay(RoundedRectangle(cornerRadius: 4)
+            .overlay(RoundedRectangle(cornerRadius: TX.radiusBadge)
                 .stroke(accent ? pal.accent.opacity(0.5) : Color.clear, lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .clipShape(RoundedRectangle(cornerRadius: TX.radiusBadge))
     }
 }
 
@@ -356,7 +356,7 @@ struct PlaylistGrid: View {
             ForEach(playlists) { p in
                 Button { app.go(.playlist(p)) } label: {
                     VStack(alignment: .leading, spacing: 0) {
-                        CoverSquare(url: p.cover, corner: 12)
+                        CoverSquare(url: p.cover, corner: TX.radiusCover)
                             .shadow(color: Color.black.opacity(scheme == .dark ? 0.5 : 0.22),
                                     radius: 14, y: 6)
                         Text(p.name)
@@ -372,7 +372,7 @@ struct PlaylistGrid: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
                 .accessibilityLabel("打开歌单 \(p.name)，\(p.trackCount) 首")
             }
         }
@@ -392,7 +392,7 @@ struct AlbumGrid: View {
             ForEach(albums) { a in
                 Button { app.go(.album(id: a.id, name: a.name)) } label: {
                     VStack(alignment: .leading, spacing: 0) {
-                        CoverSquare(url: a.cover, corner: 12)
+                        CoverSquare(url: a.cover, corner: TX.radiusCover)
                             .shadow(color: Color.black.opacity(scheme == .dark ? 0.5 : 0.22),
                                     radius: 14, y: 6)
                         Text(a.name)
@@ -406,7 +406,7 @@ struct AlbumGrid: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
                 .accessibilityLabel("打开专辑 \(a.name)")
             }
         }
@@ -459,7 +459,7 @@ struct BigSearchField: View {
                         .frame(width: 28, height: 28)
                         .background(pal.fill).clipShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
                 .accessibilityLabel("清空搜索")
             }
         }
@@ -596,7 +596,7 @@ struct HomeView: View {
                 Button { app.openTab(.settings) } label: {
                     AvatarImage(url: auth.profile?.avatarUrl ?? "", size: 40)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
                 .accessibilityLabel(auth.isLoggedIn
                                     ? "已登录：\(auth.profile?.nickname ?? "")，打开设置"
                                     : "扫码登录")
@@ -628,7 +628,7 @@ struct HomeView: View {
                 .overlay(Capsule().stroke(pal.border, lineWidth: 1))
                 .shadow(color: pal.cardShadow, radius: 2, y: 1)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
             .padding(.top, 16)
             .accessibilityLabel("搜索歌曲、歌单、歌手、专辑")
         }
@@ -639,7 +639,7 @@ struct HomeView: View {
         return Button { app.go(.christmas) } label: {
             HStack(spacing: 16) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 16)
+                    RoundedRectangle(cornerRadius: TX.radiusCard)
                         .fill(Color.white.opacity(0.12))
                         .frame(width: 44, height: 44)
                     Image(systemName: "gift.fill")
@@ -670,10 +670,10 @@ struct HomeView: View {
             .background(LinearGradient(
                 colors: [Color(hex: 0x173D2A), Color(hex: 0x1D5240), Color(hex: 0x5C2320)],
                 startPoint: .leading, endPoint: .trailing))
-            .clipShape(RoundedRectangle(cornerRadius: 24))
+            .clipShape(RoundedRectangle(cornerRadius: TX.radiusLarge))
             .shadow(color: pal.cardShadow, radius: 2, y: 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TXPressStyle())
     }
 
     private var shortcuts: some View {
@@ -704,11 +704,11 @@ struct HomeView: View {
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 6).padding(.vertical, 14)
             .background(pal.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(pal.border, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: TX.radiusCard))
+            .overlay(RoundedRectangle(cornerRadius: TX.radiusCard).stroke(pal.border, lineWidth: 1))
             .shadow(color: pal.cardShadow, radius: 2, y: 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TXPressStyle())
     }
 
     private var dailySection: some View {
@@ -733,14 +733,14 @@ struct HomeView: View {
     }
 
     private func heroCard(_ featured: Track) -> some View {
-        GlassCard(corner: 24) {
+        GlassCard(corner: TX.radiusLarge) {
             HStack(spacing: 16) {
                 Button {
                     let idx = daily.firstIndex(where: { $0.id == featured.id }) ?? 0
                     player.playQueue(daily, start: idx)
                 } label: {
                     ZStack(alignment: .bottomTrailing) {
-                        CoverImage(url: featured.cover, size: 104, corner: 16)
+                        CoverImage(url: featured.cover, size: 104, corner: TX.radiusCard)
                             .shadow(color: Color.black.opacity(scheme == .dark ? 0.5 : 0.22),
                                     radius: 14, y: 6)
                         ZStack {
@@ -753,7 +753,7 @@ struct HomeView: View {
                         .offset(x: -8, y: -8)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
                 .accessibilityLabel("播放今日推荐 \(featured.title)")
                 VStack(alignment: .leading, spacing: 0) {
                     Text("今日推荐 · 共 \(daily.count) 首")
@@ -785,7 +785,7 @@ struct HomeView: View {
                             .overlay(Capsule().stroke(pal.border, lineWidth: 1))
                             .clipShape(Capsule())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TXPressStyle())
                         .accessibilityLabel("换一首门面曲")
                     }
                     .padding(.top, 14)
@@ -797,7 +797,7 @@ struct HomeView: View {
     }
 
     private var loginCard: some View {
-        GlassCard(corner: 24) {
+        GlassCard(corner: TX.radiusLarge) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("扫码登录，同步你的音乐").font(TXFont.section).foregroundColor(pal.text)
                 Text("登录后，你的歌单、我喜欢的音乐和每日推荐都会出现在这里，VIP 歌按账号权限播放。不登录也能搜索和听免费歌。")
@@ -821,10 +821,10 @@ struct HomeView: View {
             } label: {
                 HStack(spacing: 10) {
                     if let cover = liked?.cover, !cover.isEmpty {
-                        CoverImage(url: cover, size: 56, corner: 12)
+                        CoverImage(url: cover, size: 56, corner: TX.radiusCover)
                     } else {
                         ZStack {
-                            RoundedRectangle(cornerRadius: 12).fill(pal.accent)
+                            RoundedRectangle(cornerRadius: TX.radiusCover).fill(pal.accent)
                                 .frame(width: 56, height: 56)
                             Image(systemName: "heart.fill")
                                 .font(.system(size: 24)).foregroundColor(.white)
@@ -842,15 +842,15 @@ struct HomeView: View {
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(pal.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 24))
-                .overlay(RoundedRectangle(cornerRadius: 24).stroke(pal.border, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: TX.radiusLarge))
+                .overlay(RoundedRectangle(cornerRadius: TX.radiusLarge).stroke(pal.border, lineWidth: 1))
                 .shadow(color: pal.cardShadow, radius: 2, y: 1)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
             Button { app.openTab(.library) } label: {
                 HStack(spacing: 12) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 12).fill(pal.fill)
+                        RoundedRectangle(cornerRadius: TX.radiusCover).fill(pal.fill)
                             .frame(width: 56, height: 56)
                         Image(systemName: "record.circle")
                             .font(.system(size: 26)).foregroundColor(pal.dim)
@@ -867,18 +867,18 @@ struct HomeView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(pal.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 24))
-                .overlay(RoundedRectangle(cornerRadius: 24).stroke(pal.border, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: TX.radiusLarge))
+                .overlay(RoundedRectangle(cornerRadius: TX.radiusLarge).stroke(pal.border, lineWidth: 1))
                 .shadow(color: pal.cardShadow, radius: 2, y: 1)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
         }
     }
 
     private var addSongSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHead(title: "添加歌曲")
-            GlassCard(corner: 24) {
+            GlassCard(corner: TX.radiusLarge) {
                 VStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("粘贴歌曲链接")
@@ -889,7 +889,7 @@ struct HomeView: View {
                                 .padding(.horizontal, 14)
                                 .frame(height: 44)
                                 .background(pal.fill)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .clipShape(RoundedRectangle(cornerRadius: TX.radiusCover))
                                 .onSubmit { Task { await addByLink() } }
                             PillButton(title: linkBusy ? "添加中…" : "加入队列",
                                        primary: true,
@@ -919,7 +919,7 @@ struct HomeView: View {
                         .padding(16)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TXPressRowStyle())
                 }
             }
         }
@@ -1036,7 +1036,7 @@ struct SearchView: View {
                     .padding(.top, 16)
                     .onChange(of: query) { q in scheduleSuggest(q) }
                 if !suggest.isEmpty {
-                    GlassCard(corner: 16) {
+                    GlassCard(corner: TX.radiusCard) {
                         VStack(spacing: 0) {
                             ForEach(suggest, id: \.self) { s in
                                 Button { commitSearch(s) } label: {
@@ -1052,7 +1052,7 @@ struct SearchView: View {
                                     .frame(height: 44)
                                     .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(TXPressStyle())
                             }
                         }
                         .padding(.vertical, 4)
@@ -1123,7 +1123,7 @@ struct SearchView: View {
                                 Rectangle().fill(pal.hairline).frame(height: 1)
                             }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TXPressRowStyle())
                     }
                 }
             }
@@ -1153,7 +1153,7 @@ struct SearchView: View {
                                 .shadow(color: kind == k.0 ? pal.cardShadow : .clear,
                                         radius: 2, y: 1)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TXPressStyle())
                     }
                 }
                 .padding(4)
@@ -1185,7 +1185,7 @@ struct SearchView: View {
                     .padding(.horizontal, 16).padding(.vertical, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(pal.fill)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .clipShape(RoundedRectangle(cornerRadius: TX.radiusCover))
                     .padding(.top, 12)
                 }
             }
@@ -1245,7 +1245,7 @@ struct SearchView: View {
                                 Rectangle().fill(pal.hairline).frame(height: 1)
                             }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TXPressRowStyle())
                     }
                 }
             } else {
@@ -1271,7 +1271,7 @@ struct SearchView: View {
                     lineWidth: 1))
                 .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TXPressStyle())
     }
 
     private func scheduleSuggest(_ q: String) {
@@ -1390,7 +1390,7 @@ struct FlowChips: View {
                         .overlay(Capsule().stroke(pal.border, lineWidth: 1))
                         .clipShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
             }
         }
     }
@@ -1465,7 +1465,7 @@ struct LibraryView: View {
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 20)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(TXPressStyle())
                             .onAppear { showCount += 60 }
                         }
                     }
@@ -1480,14 +1480,14 @@ struct LibraryView: View {
     }
 
     private var createForm: some View {
-        GlassCard(corner: 24) {
+        GlassCard(corner: TX.radiusLarge) {
             VStack(alignment: .leading, spacing: 12) {
                 TextField("歌单名字", text: $newName)
                     .font(.system(size: 16))
                     .padding(.horizontal, 14)
                     .frame(height: 44)
                     .background(pal.fill)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .clipShape(RoundedRectangle(cornerRadius: TX.radiusCover))
                 HStack {
                     Text("隐私歌单").font(.system(size: 15)).foregroundColor(pal.text)
                     Spacer()
@@ -1559,7 +1559,7 @@ struct ListHeaderView: View {
                     .frame(width: 40, height: 40)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
             .offset(x: -8)
             .padding(.bottom, 12)
             .accessibilityLabel("返回")
@@ -1728,14 +1728,14 @@ struct PlaylistDetailView: View {
     }
 
     private var renameForm: some View {
-        GlassCard(corner: 24) {
+        GlassCard(corner: TX.radiusLarge) {
             VStack(alignment: .leading, spacing: 12) {
                 TextField("新名字", text: $renameText)
                     .font(.system(size: 16))
                     .padding(.horizontal, 14)
                     .frame(height: 44)
                     .background(pal.fill)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .clipShape(RoundedRectangle(cornerRadius: TX.radiusCover))
                 HStack(spacing: 10) {
                     PillButton(title: "保存", primary: true,
                                disabled: renameText.trimmingCharacters(in: .whitespaces).isEmpty) {
@@ -1773,13 +1773,13 @@ struct PlaylistDetailView: View {
                         .frame(width: 26, height: 26)
                         .background(pal.fill).clipShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
             }
         }
         .padding(.horizontal, 14)
         .frame(height: 44)
         .background(pal.fill)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: TX.radiusCover))
     }
 
     private func playAll(shuffle: Bool) {
@@ -1935,7 +1935,7 @@ struct ArtistView: View {
                         .frame(width: 40, height: 40)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
                 .offset(x: -8)
                 .padding(.bottom, 12)
                 .accessibilityLabel("返回")
@@ -2024,7 +2024,7 @@ struct ArtistView: View {
             }
             .fixedSize()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TXPressStyle())
     }
 
     @MainActor private func load() async {
@@ -2290,7 +2290,7 @@ struct RecordView: View {
                 .clipShape(Capsule())
                 .shadow(color: period == value ? pal.cardShadow : .clear, radius: 2, y: 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TXPressStyle())
     }
 
     @MainActor private func load() async {
@@ -2432,7 +2432,7 @@ struct ChristmasView: View {
                         .frame(width: 40, height: 40)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
                 .offset(x: -8)
                 .padding(.bottom, 12)
                 .accessibilityLabel("返回")
@@ -2491,7 +2491,7 @@ struct ChristmasView: View {
                     .frame(height: 44).padding(.horizontal, 20)
                     .background(Color.white).clipShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
                 .disabled(songs.isEmpty)
                 Button { player.playQueue(songs, start: 0, shuffle: true) } label: {
                     HStack(spacing: 8) {
@@ -2505,7 +2505,7 @@ struct ChristmasView: View {
                     .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 1))
                     .clipShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
                 .disabled(songs.isEmpty)
             }
             .padding(.top, 20)
@@ -2515,7 +2515,7 @@ struct ChristmasView: View {
         .background(LinearGradient(
             colors: [Color(hex: 0x173D2A), Color(hex: 0x1D5240), Color(hex: 0x5C2320)],
             startPoint: .leading, endPoint: .trailing))
-        .clipShape(RoundedRectangle(cornerRadius: 24))
+        .clipShape(RoundedRectangle(cornerRadius: TX.radiusLarge))
         .shadow(color: pal.cardShadow, radius: 2, y: 1)
     }
 
@@ -2661,11 +2661,11 @@ struct LocalView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 28)
                     .background(pal.fill)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16)
+                    .clipShape(RoundedRectangle(cornerRadius: TX.radiusCard))
+                    .overlay(RoundedRectangle(cornerRadius: TX.radiusCard)
                         .stroke(pal.border, style: StrokeStyle(lineWidth: 1, dash: [6, 5])))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TXPressStyle())
                 .padding(.top, 20)
 
                 if !downloads.localTracks.isEmpty {
@@ -2695,7 +2695,7 @@ struct LocalView: View {
                                         .frame(width: 40, height: 44)
                                         .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(TXPressStyle())
                                 .accessibilityLabel("删除下载 \(item.track.title)")
                             }
                         }
@@ -2780,7 +2780,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("账号")
             if let profile = auth.profile {
-                GlassCard(corner: 24) {
+                GlassCard(corner: TX.radiusLarge) {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 14) {
                             AvatarImage(url: profile.avatarUrl, size: 56)
@@ -2830,7 +2830,7 @@ struct SettingsView: View {
     private var sourcesSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("音乐源")
-            GlassCard(corner: 24) {
+            GlassCard(corner: TX.radiusLarge) {
                 VStack(spacing: 0) {
                     ForEach(Array(SourceInfo.all.enumerated()), id: \.offset) { i, src in
                         HStack(spacing: 12) {
@@ -2873,7 +2873,7 @@ struct SettingsView: View {
     private var qualitySection: some View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("播放音质")
-            GlassCard(corner: 24) {
+            GlassCard(corner: TX.radiusLarge) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 8) {
                         qualityChip(128000, "标准 128k")
@@ -2903,13 +2903,13 @@ struct SettingsView: View {
                     lineWidth: 1))
                 .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TXPressStyle())
     }
 
     private var backgroundSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("后台播放")
-            GlassCard(corner: 24) {
+            GlassCard(corner: TX.radiusLarge) {
                 Text("这是原生 App，切到别的 App、锁屏都会继续播放；锁屏和控制中心可以暂停、切歌、拖进度。")
                     .font(.system(size: 14)).foregroundColor(pal.dim)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -2921,7 +2921,7 @@ struct SettingsView: View {
     private var atmosphereSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("氛围")
-            GlassCard(corner: 24) {
+            GlassCard(corner: TX.radiusLarge) {
                 VStack(spacing: 0) {
                     toggleRow(title: "飘雪与暖光",
                               note: "播放页和首页飘一点雪，配暖黄光点",
@@ -2962,7 +2962,7 @@ struct SettingsView: View {
     private var appearanceSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("外观")
-            GlassCard(corner: 24) {
+            GlassCard(corner: TX.radiusLarge) {
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
                         Text("主题").font(.system(size: 15, weight: .medium))
@@ -2998,7 +2998,7 @@ struct SettingsView: View {
                         .frame(height: 56)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TXPressRowStyle())
                     Rectangle().fill(pal.hairline).frame(height: 1)
                         .padding(.horizontal, 20)
                     Button {
@@ -3020,7 +3020,7 @@ struct SettingsView: View {
                         .frame(minHeight: 56)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TXPressRowStyle())
                     .disabled(netTesting)
                     Rectangle().fill(pal.hairline).frame(height: 1)
                         .padding(.horizontal, 20)
@@ -3045,7 +3045,7 @@ struct SettingsView: View {
                         .frame(height: 56)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TXPressRowStyle())
                 }
             }
         }
@@ -3062,7 +3062,7 @@ struct SettingsView: View {
                 .clipShape(Capsule())
                 .shadow(color: app.theme == value ? pal.cardShadow : .clear, radius: 2, y: 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TXPressStyle())
     }
 
     @MainActor private func runNetTest() async {
@@ -3076,7 +3076,7 @@ struct SettingsView: View {
     private var cliSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("关于官方 CLI")
-            GlassCard(corner: 24) {
+            GlassCard(corner: TX.radiusLarge) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("网易云开放平台有官方命令行工具 @music163/ncm-cli，播放走电脑上的播放器，没法直接给这个 App 用。")
                     Text("想用它需要自己去开放平台申请 AppID 和 PrivateKey；PrivateKey 是密钥，不要填进任何网页或发给别人。")
@@ -3093,7 +3093,7 @@ struct SettingsView: View {
     private var aboutSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("关于")
-            GlassCard(corner: 24) {
+            GlassCard(corner: TX.radiusLarge) {
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
                         BrandMark(size: 26).foregroundColor(pal.dim)
@@ -3147,7 +3147,7 @@ struct TrackMenuSheet: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 14) {
-                        CoverImage(url: track.cover, size: 56, corner: 12)
+                        CoverImage(url: track.cover, size: 56, corner: TX.radiusCover)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(track.title)
                                 .font(.system(size: 17, weight: .semibold))
@@ -3268,7 +3268,7 @@ struct TrackMenuSheet: View {
                             .padding(.horizontal, 14)
                             .frame(height: 44)
                             .background(pal.fill)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .clipShape(RoundedRectangle(cornerRadius: TX.radiusCover))
                             if ownPlaylists.isEmpty {
                                 Text("没有可收藏的自建歌单")
                                     .font(.system(size: 13)).foregroundColor(pal.dim)
@@ -3277,7 +3277,7 @@ struct TrackMenuSheet: View {
                                 ForEach(ownPlaylists) { p in
                                     Button { Task { await addToPlaylist(p) } } label: {
                                         HStack(spacing: 12) {
-                                            CoverImage(url: p.cover, size: 44, corner: 8)
+                                            CoverImage(url: p.cover, size: 44, corner: TX.radiusCover)
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(p.name)
                                                     .font(TXFont.song)
@@ -3298,7 +3298,7 @@ struct TrackMenuSheet: View {
                                             Rectangle().fill(pal.hairline).frame(height: 1)
                                         }
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(TXPressRowStyle())
                                 }
                             }
                         }
@@ -3344,7 +3344,7 @@ struct TrackMenuSheet: View {
                 Rectangle().fill(pal.hairline).frame(height: 1)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TXPressRowStyle())
     }
 
     @MainActor private func download() async {
@@ -3409,7 +3409,7 @@ struct CommentsSheet: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 12) {
-                            CoverImage(url: track.cover, size: 44, corner: 8)
+                            CoverImage(url: track.cover, size: 44, corner: TX.radiusCover)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(track.title)
                                     .font(.system(size: 16, weight: .semibold))
@@ -3445,7 +3445,7 @@ struct CommentsSheet: View {
                                             .frame(maxWidth: .infinity)
                                             .padding(.vertical, 18)
                                     }
-                                    .buttonStyle(.plain)
+                                    .buttonStyle(TXPressStyle())
                                 }
                             }
                             if hot.isEmpty && latest.isEmpty {
@@ -3495,7 +3495,7 @@ struct CommentsSheet: View {
                         .frame(height: 32)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TXPressStyle())
                     .accessibilityLabel("点赞这条评论")
                 }
                 if !comment.beReplied.isEmpty {
@@ -3503,7 +3503,7 @@ struct CommentsSheet: View {
                         .font(.system(size: 13)).foregroundColor(pal.dim)
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .background(pal.fill)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: TX.radiusCover))
                 }
                 Text(comment.content)
                     .font(.system(size: 15)).foregroundColor(pal.text)
@@ -3534,7 +3534,7 @@ struct CommentsSheet: View {
                     .frame(height: 44).padding(.horizontal, 18)
                     .background(pal.accent).clipShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TXPressStyle())
             .disabled(!auth.isLoggedIn || posting
                       || draft.trimmingCharacters(in: .whitespaces).isEmpty)
             .opacity(draft.trimmingCharacters(in: .whitespaces).isEmpty ? 0.4 : 1)
@@ -3648,13 +3648,13 @@ struct MvView: View {
                             .background(Color.white.opacity(0.14))
                             .clipShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(TXPressStyle())
                     .accessibilityLabel("关闭 MV")
                 }
                 if let avPlayer = avPlayer {
                     VideoPlayer(player: avPlayer)
                         .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .clipShape(RoundedRectangle(cornerRadius: TX.radiusCover))
                         .onAppear { avPlayer.play() }
                 } else if let err = errorText {
                     VStack(spacing: 12) {
@@ -3669,7 +3669,7 @@ struct MvView: View {
                                 .frame(height: 44).padding(.horizontal, 20)
                                 .background(Color.rose).clipShape(Capsule())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(TXPressStyle())
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 48)

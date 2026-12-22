@@ -1,5 +1,36 @@
 # 听雪 · 更新日志
 
+## 1.0.8（2026-12-22）
+
+慕容真机装 1.0.7 反馈：图标不好看；功能一样、配色对味，但按钮等元素不对劲、有割裂感。本轮安卓优先打磨，iOS 同步图标与关键视觉一致性。双端升 1.0.8（Android versionCode 108 同证书可覆盖；iOS MARKETING_VERSION 1.0.8 / 108）。未改功能逻辑、文案、接口。
+
+### 图标重做（双端同款，矢量绘制）
+
+- 旧图标雪花超出 adaptive 安全区被桌面遮罩裁切、线条细、枝杈偏蓝、三角旧玫红 #e8325a。
+- 新设计：一套几何共用（Android adaptive 前景/legacy 各密度/iOS 1024/通知小图标）——六臂雪花严格对称、双层枝杈、线条加粗，完整落在安全区内（臂尖含线帽半径 32.5/108 视口）；墨底 #0f1013（PNG/iOS 版带极 subtle 玫红径向微光晕），雪花白 #f2f3f5、枝杈同色 80% 不偏蓝，中心墨色圆盘 + 细玫红环 + 圆角播放三角 #f43f5e。
+- Android：重写 `ic_launcher_foreground.xml`、`ic_stat_snow.xml`（单色白、evenOdd 镂空三角），`colors.xml` 背景改 #0F1013；新增 mipmap-mdpi~xxxhdpi legacy `ic_launcher.png`/`ic_launcher_round.png`（48/72/96/144/192）。PNG 为二进制未入库（快照推送不支持），本地 APK 内齐全；仓库重建靠 adaptive 前景（minSdk 26）不受影响。
+- iOS：`scripts/generate-icon.py` 重写为同款（纯标准库，CI 现场生成），`AppIcon-1024.png` 已重新生成（未入库，与此前一致）。
+- 预览图 `release/icon-preview-1.0.8.png`（大图/圆形/圆角方形遮罩/安全区模拟/48·72·96px 实际大小/通知图标）已渲染自查：不裁切、48px 清晰。
+
+### 割裂感治理：统一设计系统（安卓落地，iOS 同步令牌）
+
+- 令牌定死（对照 theme.css + App.tsx）：圆角五档 徽章6/封面10/卡片16/大卡·弹窗·悬浮条24/胶囊全圆（原 28/26/22/20/18/14/12/8/4 全部收档，全工程无圆角字面量）；间距 4/8/12/16/20；图标 16/18/20/22/24 五档；按钮高 44/40、触控 44/40；alpha 照 theme.css（border .10/hairline .065·.07/fill .075·.055/hover .055·.045/accent-soft .15·.10）；阴影 card/float/cover 三层，深色不再清零。
+- 关键修复：`colorScheme.outline` 本身已是 --border 值，旧代码到处二次稀释 alpha，描边实际只有一半浓度——已全部去掉。
+- 统一组件（`Theme.kt` 的 `Tx` 令牌 + `UiCommon.kt`）：`pressClickable`（.press 缩放 0.95 弹性、无水波纹）、`pressRowClickable`（.press-row hover 底色）、`PillButton`（glow 玫红+辉光影 / ghost fill+border）、`TxTextButton`、`TxIconButton`。Material Button/OutlinedButton/TextButton/IconButton 全工程清零，弹窗/抽屉/输入框/Switch/Checkbox/chip/Segmented/迷你条/Tab/toast 全部同层级同描边同阴影；播放核心辉光影+按压 .93，进度条未播段照空间 seek。
+- iOS：`Models.swift` 新增 `TX` 令牌（与安卓同值）+ `TXPressStyle`/`TXPressRowStyle`，75 处 `.buttonStyle(.plain)` 换统一按压样式，圆角字面量收档到令牌。
+
+### 构建校验
+
+- Android：本地构建成功，`release/tingxue-native-1.0.8.apk` 13,862,250 字节，sha256 dc3c60ec09e82a6171c65f259943fb88ccd009b0a91dcf64204995f830c5d7e4，包名 com.tingxue.app，108/1.0.8，minSdk 26/targetSdk 34，apksigner 校验通过且证书与 1.0.7 一致（SHA-256 d944c42f…）可覆盖升级；包内无密钥与个人信息，可公开分发。
+- iOS：云端构建结果见下方补记。
+
+### 仍存在的差异 / 未验证项
+
+- 无模拟器，未真机/截图验证 App 内视觉：按压手感、辉光影强度、深色微阴影层级、ghost 按钮深色对比度、桌面图标真机效果待慕容看。
+- 毛玻璃仍是半透明渐变近似（Compose 无真 backdrop 模糊），层级/阴影/描边已与 Tab、toast 统一。
+- 字号仍有 17/21 等标题档（与空间版接近，未强行并档）；间距数值已在阶梯上，未逐处改令牌引用。
+- 双端真机功能未验项同 1.0.7（扫码、后台/锁屏、六源可播、写操作未用主账号测、离线、帧率）。
+
 ## 1.0.7（2026-12-22）
 
 慕容导出空间版源码（23 文件）发回，本轮原生双端对照空间源码（App.tsx/theme.css/actions.ts，留存 `tingxue-space-source/`）逐项对齐移植，不再照截图猜。安卓优先完成，iOS 随后跟上同一版本。双端升 1.0.7（Android versionCode 107 同证书；iOS MARKETING_VERSION 1.0.7 / 107）。冬至按真实日期 2026-12-22（空间源码表写 21 日，未抄错）。

@@ -346,3 +346,40 @@ enum TXFont {
     static let sub = Font.system(size: 13)
     static let caption = Font.system(size: 12)
 }
+
+// MARK: - 统一设计令牌（与安卓 Tx / 空间版 theme.css 同一口径）
+// 圆角五档：徽章 6 / 封面缩略 10 / 卡片 16 / 大卡·弹窗·悬浮条 24 / 胶囊全圆；
+// 按钮高 44（主）/40（次），触控 44/40；图标 16/18/20/22/24；
+// 描边/hairline/fill/hover/accentSoft 的 alpha 见 TXPalette（照 theme.css）；
+// 阴影三层 card/float/cover，深色不清零。
+
+enum TX {
+    static let radiusBadge: CGFloat = 6
+    static let radiusCover: CGFloat = 10
+    static let radiusCard: CGFloat = 16
+    static let radiusLarge: CGFloat = 24
+    static let buttonH: CGFloat = 44
+    static let buttonHSmall: CGFloat = 40
+    static let touch: CGFloat = 44
+    static let touchSmall: CGFloat = 40
+}
+
+/// 空间版 .press：按压缩放 0.95 + 弹性回弹（cubic-bezier(.34,1.56,.64,1)）。
+struct TXPressStyle: ButtonStyle {
+    var scale: CGFloat = 0.95
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .animation(.spring(response: 0.28, dampingFraction: 0.55),
+                       value: configuration.isPressed)
+    }
+}
+
+/// 空间版 .press-row：整行按压只变底色（--hover 近似），不缩放。
+struct TXPressRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(Color.primary.opacity(configuration.isPressed ? 0.055 : 0))
+            .animation(.easeOut(duration: 0.11), value: configuration.isPressed)
+    }
+}
