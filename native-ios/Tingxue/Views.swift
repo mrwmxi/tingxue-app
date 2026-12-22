@@ -2734,7 +2734,7 @@ struct SettingsView: View {
     @EnvironmentObject var auth: AuthStore
     @EnvironmentObject var app: AppState
     @Environment(\.colorScheme) var scheme
-    @State private var stats: UserStats?
+    @State private var stats: MusicAPI.UserStats?
     @State private var netTesting = false
     @State private var netResult: String?
 
