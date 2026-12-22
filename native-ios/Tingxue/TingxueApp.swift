@@ -4,7 +4,7 @@ import SwiftUI
 // glass-bar 圆角 22、mx12 mb8、图标 22、字 11、选中 accent + 底部圆点），
 // PlayerBar 常驻（h64、圆角 22、封面 44/10、播放键 44、进度线 3px）。
 // 主题默认跟随系统（xy-theme=auto），氛围三开关，音质，音乐源开关，
-// 慕容的收藏与最近播放本地持久化（空间版在服务端/localStorage）。
+// 本地收藏与最近播放持久化（空间版在服务端/localStorage）。
 
 enum Route: Equatable {
     case playlist(PlaylistInfo)
@@ -104,7 +104,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    // MARK: 慕容的收藏（本地；首次种子两首，照 actions.ts ensureSeed）
+    // MARK: 本地收藏（首次种子两首，照 actions.ts ensureSeed）
 
     private func loadCollection() {
         let d = UserDefaults.standard
@@ -146,13 +146,29 @@ final class AppState: ObservableObject {
 
     var collectionIds: Set<String> { Set(collection.map { $0.id }) }
 
+    /// 收藏标题通用化：登录后用账号昵称（「昵称的收藏」），
+    /// 未登录或拿不到昵称（接口兜底名不算）用「我的收藏」。
+    var collectionTitle: String {
+        let nick = auth?.profile?.nickname
+            .trimmingCharacters(in: .whitespaces) ?? ""
+        if nick.isEmpty || nick == "已登录用户" || nick == "网易云用户" {
+            return "我的收藏"
+        }
+        return "\(nick)的收藏"
+    }
+
+    /// 收藏页大标题：未登录先引导登录，登录后才是收藏标题。
+    var collectionPageTitle: String {
+        auth?.isLoggedIn == true ? collectionTitle : "你好，请先登录"
+    }
+
     func toggleCollection(_ track: Track) {
         if collectionIds.contains(track.id) {
             collection.removeAll { $0.id == track.id }
-            toast("已移出慕容的收藏")
+            toast("已移出\(collectionTitle)")
         } else {
             collection.append(track)
-            toast("已加入慕容的收藏")
+            toast("已加入\(collectionTitle)")
         }
         saveCollection()
     }

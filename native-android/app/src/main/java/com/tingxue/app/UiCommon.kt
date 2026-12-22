@@ -4,6 +4,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -14,6 +16,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -95,11 +100,11 @@ import kotlin.random.Random
 @Composable
 fun txDark(): Boolean = MaterialTheme.colorScheme.background == InkBg
 
-/** --border 本值（深/浅均为 alpha .10），禁止再 copy 稀释。 */
+/** 残留描边色（1.0.9 已降到 alpha≈.05，见 Theme.kt 注）；卡片类不用描边。 */
 @Composable
 fun txBorder(): Color = MaterialTheme.colorScheme.outline
 
-/** --hairline（深 .065 / 浅 .07）。 */
+/** hairline 分隔线色（1.0.9 alpha≈.04，配 0.5.dp 线宽）。 */
 @Composable
 fun txHairline(): Color = MaterialTheme.colorScheme.outlineVariant
 
@@ -156,7 +161,7 @@ fun Modifier.pressRowClickable(
 
 /**
  * 统一胶囊按钮（空间版 glow-btn / ghost-btn）：
- * filled=玫红实底 + 玫红辉光影；ghost=fill 底 + border 描边。
+ * filled=玫红实底 + 玫红辉光影；ghost=fill 底 + 极淡描边（0.5.dp）。
  * 高 44（small=40），左右内边距 20/16，图标 20，字 15 SemiBold，
  * 按压 .press 缩放，禁用透明度 .35（照空间版 disabled:opacity-35）。
  */
@@ -183,7 +188,7 @@ fun PillButton(
             )
             .clip(Tx.pillShape)
             .background(if (filled) accent else txFill())
-            .then(if (filled) Modifier else Modifier.border(1.dp, txBorder(), Tx.pillShape))
+            .then(if (filled) Modifier else Modifier.border(0.5.dp, txBorder(), Tx.pillShape))
             .pressClickable(enabled = enabled) { onClick() }
             .padding(horizontal = if (small) 16.dp else 20.dp),
         contentAlignment = Alignment.Center,
@@ -230,6 +235,45 @@ fun TxTextButton(
     }
 }
 
+/**
+ * 开关（1.0.9 自绘，替 Material3 Switch）：空间版 App.tsx 是
+ * h-8 w-[52px]（52×32）、滑块 24、开 bg-[var(--accent)]、关 bg-[var(--fill)]；
+ * M3 默认同为 52×32 但带描边环、滑块与轨道对比更冲，真机上显大显艳
+ * （用户圈出）。照空间版比例缩一档：轨道 46×28、滑块 22、内边距 3，
+ * 开态 accent alpha .88 压艳，关态柔灰底保可见；触控区仍 52×44。
+ */
+@Composable
+fun TxSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    val track by animateColorAsState(
+        targetValue = if (checked) accent.copy(alpha = 0.88f)
+            else if (txDark()) Color.White.copy(alpha = 0.16f)
+            else InkLight.copy(alpha = 0.14f),
+        animationSpec = tween(180), label = "switch-track",
+    )
+    val thumbX by animateDpAsState(
+        targetValue = if (checked) 21.dp else 3.dp,
+        animationSpec = tween(180), label = "switch-thumb",
+    )
+    Box(
+        Modifier.size(width = 52.dp, height = 44.dp)
+            .toggleable(value = checked, role = Role.Switch) { onCheckedChange(it) },
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Box(
+            Modifier.size(width = 46.dp, height = 28.dp)
+                .clip(Tx.pillShape).background(track),
+        ) {
+            Box(
+                Modifier.align(Alignment.CenterStart).offset(x = thumbX)
+                    .size(22.dp)
+                    .shadow(1.dp, CircleShape, clip = false)
+                    .clip(CircleShape).background(Color.White),
+            )
+        }
+    }
+}
+
 /** 统一图标按钮：无水波纹、.press 缩放；触控区由 modifier 定（40/44 两档）。 */
 @Composable
 fun TxIconButton(
@@ -247,16 +291,17 @@ fun TxIconButton(
 }
 
 
-/** 输入框统一色：聚焦玫红边、常态 --border、底 surface（与卡片同层）。 */
+/** 输入框统一色（1.0.9）：照空间版新建歌单输入框——fill 底、无实描边，
+ * 聚焦才有 accent/40 的柔环（theme.css focus:ring accent/40）。 */
 @Composable
 fun txTextFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.40f),
     unfocusedBorderColor = txBorder(),
     focusedLabelColor = MaterialTheme.colorScheme.primary,
     unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
     cursorColor = MaterialTheme.colorScheme.primary,
-    focusedContainerColor = MaterialTheme.colorScheme.surface,
-    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+    focusedContainerColor = txFill(),
+    unfocusedContainerColor = txFill(),
     focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
     unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
 )
@@ -374,7 +419,7 @@ fun TrackRow(
                         "VIP", color = accent, fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold, lineHeight = 16.sp,
                         modifier = Modifier.clip(RoundedCornerShape(Tx.radiusBadge))
-                            .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(Tx.radiusBadge))
+                            .border(0.5.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(Tx.radiusBadge))
                             .padding(horizontal = 4.dp),
                     )
                 }
@@ -454,9 +499,9 @@ fun TrackRow(
             }
         }
     }
-    // hairline
+    // hairline（0.5.dp 极淡，空间版 divide-y 同款观感）
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(0.5.dp)
             .background(txHairline())
     )
 }
@@ -692,7 +737,7 @@ fun SnowOverlay(enabled: Boolean, modifier: Modifier = Modifier) {
 
 // ---------------- 首页问候 + 双节倒计时 ----------------
 
-/** 按时段问候词（慕容作息偏晚，深夜不说早安）。首页大标题「Hi，晚上好」用这个。 */
+/** 按时段问候词（深夜不说早安）。首页大标题「Hi，晚上好」用这个。 */
 fun greetingWord(now: Calendar = Calendar.getInstance()): String =
     when (val h = now.get(Calendar.HOUR_OF_DAY)) {
         in 23..23, in 0..4 -> "夜深了"
@@ -786,7 +831,7 @@ fun festivalCards(now: Calendar = Calendar.getInstance()): FestivalCards {
 
 // ---------------- 空间版共享小组件 ----------------
 
-/** 顶部白色圆形按钮（汉堡 / … / 返回）：白底 + 细边 + 柔影。 */
+/** 顶部白色圆形按钮（汉堡 / … / 返回）：白底 + 柔影，无描边（1.0.9）。 */
 @Composable
 fun CircleButton(
     onClick: () -> Unit,
@@ -798,10 +843,9 @@ fun CircleButton(
     Box(
         modifier
             .size(sizeDp.dp)
-            .shadow(if (dark) Tx.shadowCardDark else 5.dp, CircleShape, clip = false)
+            .shadow(if (dark) Tx.shadowCardDark else 2.dp, CircleShape, clip = false)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, txBorder(), CircleShape)
             .pressClickable { onClick() },
         contentAlignment = Alignment.Center,
     ) { content() }
@@ -848,10 +892,9 @@ fun AvatarCircle(
     Box(
         modifier
             .size(sizeDp.dp)
-            .shadow(if (dark) Tx.shadowCardDark else 5.dp, CircleShape, clip = false)
+            .shadow(if (dark) Tx.shadowCardDark else 2.dp, CircleShape, clip = false)
             .clip(CircleShape)
             .background(if (dark) txAccentSoft() else PinkSoft)
-            .border(1.dp, txBorder(), CircleShape)
             .then(if (onClick != null) Modifier.pressClickable { onClick() } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
@@ -871,7 +914,7 @@ fun AvatarCircle(
 
 /**
  * 精致雪花标（Canvas 手绘，照空间版浅色风格）：六臂雪花 + 双层枝杈 +
- * 菱形臂尖，中心白圆玫红描边 + 玫红播放三角。无雪音头像素材时的
+ * 菱形臂尖，中心白圆玫红描边 + 玫红播放三角。无头像素材时的
  * 「真实头像感」标识，顶部中间与无头像兜底共用，不用单字占位。
  */
 @Composable
@@ -933,7 +976,7 @@ fun SnowMark(sizeDp: Int = 48, modifier: Modifier = Modifier, onClick: (() -> Un
     Box(
         modifier
             .size(sizeDp.dp)
-            .shadow(if (dark) Tx.shadowCardDark else 5.dp, CircleShape, clip = false)
+            .shadow(if (dark) Tx.shadowCardDark else 2.dp, CircleShape, clip = false)
             .clip(CircleShape)
             .background(
                 Brush.radialGradient(
@@ -941,7 +984,7 @@ fun SnowMark(sizeDp: Int = 48, modifier: Modifier = Modifier, onClick: (() -> Un
                     else listOf(Color.White, PinkSoft),
                 )
             )
-            .border(1.dp, Rose.copy(alpha = if (dark) 0.45f else 0.30f), CircleShape)
+            .border(0.5.dp, Rose.copy(alpha = if (dark) 0.30f else 0.18f), CircleShape)
             .then(if (onClick != null) Modifier.pressClickable { onClick() } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
@@ -960,7 +1003,6 @@ fun frostedGlassModifier(shape: RoundedCornerShape): Modifier {
     val dark = MaterialTheme.colorScheme.background == InkBg
     val top = if (dark) Color(0xFF181A1F).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.94f)
     val bottom = top
-    val edge = txBorder()
     return Modifier
         .shadow(
             if (dark) Tx.shadowFloatDark else Tx.shadowFloatLight,
@@ -968,7 +1010,6 @@ fun frostedGlassModifier(shape: RoundedCornerShape): Modifier {
         )
         .clip(shape)
         .background(Brush.verticalGradient(listOf(top, bottom)))
-        .border(1.dp, edge, shape)
 }
 
 /**
@@ -991,10 +1032,9 @@ fun SearchPill(
             .fillMaxWidth()
             .height(48.dp)
             .clickable { focusRequester.requestFocus() }
-            .shadow(if (dark) 4.dp else 6.dp, Tx.pillShape, clip = false)
+            .shadow(if (dark) Tx.shadowCardDark else 2.dp, Tx.pillShape, clip = false)
             .clip(Tx.pillShape)
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, txBorder(), Tx.pillShape)
             .padding(start = 16.dp, end = if (trailing != null) 4.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

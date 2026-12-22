@@ -264,7 +264,6 @@ fun PlayerScreen(
                 Box(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(Tx.radiusCard))
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f))
-                        .border(1.dp, txBorder(), RoundedCornerShape(Tx.radiusCard))
                         .pressClickable { showLyrics = true }
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
@@ -351,7 +350,7 @@ fun PlayerScreen(
                 Box(
                     Modifier.size(64.dp)
                         .shadow(
-                            14.dp, CircleShape, clip = false,
+                            8.dp, CircleShape, clip = false,
                             ambientColor = accent.copy(alpha = 0.45f),
                             spotColor = accent.copy(alpha = 0.55f),
                         )
@@ -471,7 +470,7 @@ private fun PlayerMoreSheet(
                                 if (selected) MaterialTheme.colorScheme.primary
                                 else txFill()
                             )
-                            .then(if (selected) Modifier else Modifier.border(1.dp, txBorder(), Tx.pillShape))
+                            .then(if (selected) Modifier else Modifier.border(0.5.dp, txBorder(), Tx.pillShape))
                             .pressClickable {
                                 PlayerController.setRate(r)
                                 onToast("倍速 ${r}x")
@@ -508,7 +507,7 @@ private fun PlayerMoreSheet(
                                     MaterialTheme.colorScheme.primary
                                 else txFill()
                             )
-                            .then(if (selected) Modifier else Modifier.border(1.dp, txBorder(), Tx.pillShape))
+                            .then(if (selected) Modifier else Modifier.border(0.5.dp, txBorder(), Tx.pillShape))
                             .pressClickable {
                                 PlayerController.setSleep(mins)
                                 onToast(

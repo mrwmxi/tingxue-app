@@ -305,7 +305,7 @@ struct TXPalette {
                 surface: Color(hex: 0x1A1C21), surfaceElevated: Color(hex: 0x22242B),
                 text: Color(hex: 0xF2F3F5), dim: Color(hex: 0xA6ABB6),
                 faint: Color(hex: 0x6E737F),
-                border: Color.white.opacity(0.10), hairline: Color.white.opacity(0.065),
+                border: Color.white.opacity(0.045), hairline: Color.white.opacity(0.05),
                 hover: Color.white.opacity(0.055), fill: Color.white.opacity(0.075),
                 accent: Color(hex: 0xF43F5E), accentStrong: Color(hex: 0xFB4D6D),
                 accentSoft: Color(hex: 0xF43F5E).opacity(0.15),
@@ -315,15 +315,15 @@ struct TXPalette {
                 cardShadow: Color.black.opacity(0.35), ambientOpacity: 0.52,
                 playerVeil: Color(hex: 0x0F1013).opacity(0.34),
                 playerGlass: Color.white.opacity(0.07),
-                playerGlassBorder: Color.white.opacity(0.12))
+                playerGlassBorder: Color.white.opacity(0.06))
         }
         return TXPalette(
             bg: Color(hex: 0xF4F4F6), bgSoft: Color(hex: 0xECECEF),
             surface: Color(hex: 0xFFFFFF), surfaceElevated: Color(hex: 0xFFFFFF),
             text: Color(hex: 0x17181C), dim: Color(hex: 0x5D626E),
             faint: Color(hex: 0x9AA0AB),
-            border: Color(hex: 0x17181C).opacity(0.10),
-            hairline: Color(hex: 0x17181C).opacity(0.07),
+            border: Color(hex: 0x17181C).opacity(0.04),
+            hairline: Color(hex: 0x17181C).opacity(0.055),
             hover: Color(hex: 0x17181C).opacity(0.045),
             fill: Color(hex: 0x17181C).opacity(0.055),
             accent: Color(hex: 0xE11D48), accentStrong: Color(hex: 0xBE123C),
@@ -334,7 +334,7 @@ struct TXPalette {
             cardShadow: Color(hex: 0x17181C).opacity(0.07), ambientOpacity: 0.44,
             playerVeil: Color(hex: 0xF4F4F6).opacity(0.36),
             playerGlass: Color.white.opacity(0.52),
-            playerGlassBorder: Color(hex: 0x17181C).opacity(0.09))
+            playerGlassBorder: Color(hex: 0x17181C).opacity(0.04))
     }
 }
 
@@ -350,7 +350,10 @@ enum TXFont {
 // MARK: - 统一设计令牌（与安卓 Tx / 空间版 theme.css 同一口径）
 // 圆角五档：徽章 6 / 封面缩略 10 / 卡片 16 / 大卡·弹窗·悬浮条 24 / 胶囊全圆；
 // 按钮高 44（主）/40（次），触控 44/40；图标 16/18/20/22/24；
-// 描边/hairline/fill/hover/accentSoft 的 alpha 见 TXPalette（照 theme.css）；
+// 描边 alpha 见 TXPalette：1.0.9 按真机观感回调——theme.css 的
+// --border 0.10 在空间版柔影下几乎看不见，原生 1pt 描边却显得深而突兀，
+// 故 border/playerGlassBorder 减半以上、卡片类直接去描边靠柔影分层；
+// hairline 只作行分隔，略淡于 theme.css。fill/hover/accentSoft 照 theme.css。
 // 阴影三层 card/float/cover，深色不清零。
 
 enum TX {

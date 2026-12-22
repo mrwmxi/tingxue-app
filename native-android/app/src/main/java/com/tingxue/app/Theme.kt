@@ -56,8 +56,14 @@ private val DarkColors = darkColorScheme(
     onSurface = SnowWhite,
     surfaceVariant = SurfaceElevatedDark,
     onSurfaceVariant = DimDark,
-    outline = Color(0x1AFFFFFF),       // --border rgba(255,255,255,.10)
-    outlineVariant = Color(0x11FFFFFF),// --hairline rgba(255,255,255,.065)
+    // 描边观感回调（1.0.9）：空间版 --border 是 rgba(255,255,255,.10)、
+    // --hairline .065，但那是 WebView 里 1 CSS px 的线；Compose 1.dp 在
+    // 高密度屏上物理更粗，再叠 elevation 阴影，1.0.7/1.0.8 真机上成了
+    // 一圈深灰描边（用户圈出「太突兀」），空间版截图里几乎看不见。
+    // 故卡片类一律去边框只留柔影，残留描边（ghost 钮/chip/输入框）
+    // alpha 降到约一半、线宽 0.5.dp，按空间版真实观感对齐而非照抄数值。
+    outline = Color(0x0EFFFFFF),       // ≈ rgba(255,255,255,.055)
+    outlineVariant = Color(0x0AFFFFFF),// hairline ≈ rgba(255,255,255,.04)
 )
 
 private val LightColors = lightColorScheme(
@@ -70,8 +76,8 @@ private val LightColors = lightColorScheme(
     onSurface = InkLight,
     surfaceVariant = BgSoftLight,
     onSurfaceVariant = DimLight,
-    outline = Color(0x1A17181C),       // rgba(23,24,28,.10)
-    outlineVariant = Color(0x1217181C),
+    outline = Color(0x0C17181C),       // ≈ rgba(23,24,28,.047)，理由见深色注
+    outlineVariant = Color(0x0A17181C),// hairline ≈ rgba(23,24,28,.04)
 )
 
 /** theme.css 字阶：t-page 28/750、t-section 19/700、t-song 15/500、t-sub 13、t-caption 12。 */
@@ -102,11 +108,15 @@ fun TingXueTheme(dark: Boolean? = null, content: @Composable () -> Unit) {
  * 图标 16（行内小）/18（次级）/20（按钮·行尾）/22（顶栏·Tab）/24（主控制），
  * 播放核心与占位大图标为例外；
  * 按钮高 44（主）/40（次·弹窗文字钮），触控区 44/40 两档；
- * 描边/hairline/fill/hover/accent-soft 的 alpha 照 theme.css，
- * 深色 .10/.065/.075/.055/.15，浅色 .10/.07/.055/.045/.10——
- * colorScheme.outline 已是 --border 本值，禁止再 copy(alpha=0.6) 二次稀释；
- * 阴影三层：卡片 shadow-card、悬浮 shadow-float、封面 shadow-cover，
- * 深色不许清零（层级靠微阴影 + 描边共同成立）。
+ * fill/hover/accent-soft 的 alpha 照 theme.css；
+ * 描边例外（1.0.9）：空间版 --border .10/--hairline .065~.07 是 1 CSS px，
+ * Compose 1.dp + 阴影叠加在真机上远深于空间版截图，故卡片/搜索框/悬浮条
+ * 去边框、只靠白卡浮浅底 + 柔影分层；残留描边用 outline（已降到
+ * ≈.05）+ 0.5.dp，hairline 分隔线 0.5.dp + outlineVariant（≈.04）。
+ * 阴影三层照 theme.css 的柔和程度压低 elevation：shadow-card 是
+ * 0 1px 3px rgba(23,24,28,.07)（浅）/ 0 1px 2px rgba(0,0,0,.35)（深），
+ * shadow-float 0 18px 44px rgba(23,24,28,.18)+1px 环 .06——Compose
+ * elevation 的影比 CSS 同名值实得多，数值取小才接近空间版观感。
  */
 object Tx {
     val radiusBadge = 6.dp
@@ -132,12 +142,12 @@ object Tx {
     val touch = 44.dp
     val touchSmall = 40.dp
 
-    // 阴影 elevation（Compose 近似 theme.css 三层；深色保留微阴影不清零）
-    val shadowCardDark = 2.dp
-    val shadowCardLight = 3.dp
-    val shadowFloatDark = 18.dp
-    val shadowFloatLight = 14.dp
-    val shadowCoverDark = 16.dp
-    val shadowCoverLight = 12.dp
-    val shadowGlow = 8.dp   // glow-btn 0 6px 18px rgba(244,63,94,.32)
+    // 阴影 elevation（1.0.9 按空间版观感压低；深色保留微阴影不清零）
+    val shadowCardDark = 1.dp
+    val shadowCardLight = 1.dp
+    val shadowFloatDark = 10.dp
+    val shadowFloatLight = 8.dp
+    val shadowCoverDark = 10.dp
+    val shadowCoverLight = 8.dp
+    val shadowGlow = 6.dp   // glow-btn 0 6px 18px rgba(244,63,94,.32)
 }

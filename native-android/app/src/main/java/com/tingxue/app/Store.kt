@@ -100,7 +100,7 @@ object Store {
             ?: PlayMode.SEQUENCE
         set(v) = prefs.edit().putString("mode", v.name).apply()
 
-    // 慕容的收藏（本机，不依赖登录；空间版存服务端 collection 表）
+    // 我的收藏（本机，不依赖登录；空间版存服务端 collection 表）
     var collection: List<Track>
         get() = loadTracks("collection")
         set(v) = saveTracks("collection", v)

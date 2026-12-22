@@ -5,7 +5,8 @@ import AVKit
 
 // 页面结构与数值对齐空间源码 App.tsx（移动端布局）：
 // 内容 px20、区块 gap36、t-page 28/750、t-section 19/700、
-// 歌曲行 h60 封面 44/8、卡片 glass-card（surface+border+shadow-card）圆角 24。
+// 歌曲行 h60 封面 44/8、卡片 glass-card 圆角 24；1.0.9 起卡片/搜索框/
+// 按钮/chip 无描边，靠 surface 与页底色差 + shadow-card 柔影分层（照空间版观感）。
 
 // MARK: - 通用组件
 
@@ -18,9 +19,7 @@ struct GlassCard<Content: View>: View {
         content
             .background(pal.surface)
             .clipShape(RoundedRectangle(cornerRadius: corner))
-            .overlay(RoundedRectangle(cornerRadius: corner)
-                .stroke(pal.border, lineWidth: 1))
-            .shadow(color: pal.cardShadow, radius: 2, y: 1)
+            .shadow(color: pal.cardShadow, radius: 3, y: 1)
     }
 }
 
@@ -183,13 +182,41 @@ struct PillButton: View {
             .foregroundColor(primary ? .white : pal.text)
             .frame(height: 44).padding(.horizontal, 20)
             .background(primary ? pal.accent : pal.fill)
-            .overlay(Capsule().stroke(primary ? pal.accent : pal.border, lineWidth: 1))
             .clipShape(Capsule())
             .shadow(color: primary ? pal.accent.opacity(0.32) : .clear, radius: 9, y: 3)
         }
         .buttonStyle(TXPressStyle())
         .disabled(disabled)
         .opacity(disabled ? 0.35 : 1)
+    }
+}
+
+/// 开关照空间版 App.tsx role=switch：轨道 52×32、滑块 24、左右内距 4
+/// （left 4/24），开=accent、关=fill，滑块白+柔影。不用系统 Toggle，
+/// 免得尺寸/艳度跟空间版对不上。
+struct TXSwitch: View {
+    @Environment(\.colorScheme) var scheme
+    @Binding var isOn: Bool
+    var label: String = ""
+    var body: some View {
+        let pal = TXPalette.resolve(scheme)
+        Button {
+            withAnimation(.easeInOut(duration: 0.18)) { isOn.toggle() }
+        } label: {
+            ZStack {
+                Capsule().fill(isOn ? pal.accent : pal.fill)
+                Circle().fill(Color.white)
+                    .frame(width: 24, height: 24)
+                    .shadow(color: Color.black.opacity(0.18), radius: 2, y: 1)
+                    .offset(x: isOn ? 10 : -10)
+            }
+            .frame(width: 52, height: 32)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(TXPressStyle())
+        .accessibilityLabel(label)
+        .accessibilityValue(isOn ? "开" : "关")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -467,13 +494,12 @@ struct BigSearchField: View {
         .frame(height: 48)
         .background(pal.surface)
         .clipShape(Capsule())
-        .overlay(Capsule().stroke(pal.border, lineWidth: 1))
-        .shadow(color: pal.cardShadow, radius: 2, y: 1)
+        .shadow(color: pal.cardShadow, radius: 3, y: 1)
     }
 }
 
 // MARK: - 首页（照 HomeView：头部/搜索/圣诞卡/快捷四卡/今日推荐 hero/
-// 登录卡/我喜欢+我的歌单/我的歌单网格/推荐歌单/最近听过/慕容的收藏/添加歌曲）
+// 登录卡/我喜欢+我的歌单/我的歌单网格/推荐歌单/最近听过/我的收藏/添加歌曲）
 
 struct HomeView: View {
     @EnvironmentObject var auth: AuthStore
@@ -547,7 +573,7 @@ struct HomeView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    SectionHead(title: "慕容的收藏", note: "\(app.collection.count) 首",
+                    SectionHead(title: app.collectionTitle, note: "\(app.collection.count) 首",
                                 actionLabel: "查看全部") {
                         app.go(.collection)
                     }
@@ -625,8 +651,7 @@ struct HomeView: View {
                 .frame(height: 48)
                 .background(pal.surface)
                 .clipShape(Capsule())
-                .overlay(Capsule().stroke(pal.border, lineWidth: 1))
-                .shadow(color: pal.cardShadow, radius: 2, y: 1)
+                .shadow(color: pal.cardShadow, radius: 3, y: 1)
             }
             .buttonStyle(TXPressStyle())
             .padding(.top, 16)
@@ -671,7 +696,7 @@ struct HomeView: View {
                 colors: [Color(hex: 0x173D2A), Color(hex: 0x1D5240), Color(hex: 0x5C2320)],
                 startPoint: .leading, endPoint: .trailing))
             .clipShape(RoundedRectangle(cornerRadius: TX.radiusLarge))
-            .shadow(color: pal.cardShadow, radius: 2, y: 1)
+            .shadow(color: pal.cardShadow, radius: 3, y: 1)
         }
         .buttonStyle(TXPressStyle())
     }
@@ -705,8 +730,7 @@ struct HomeView: View {
             .padding(.horizontal, 6).padding(.vertical, 14)
             .background(pal.surface)
             .clipShape(RoundedRectangle(cornerRadius: TX.radiusCard))
-            .overlay(RoundedRectangle(cornerRadius: TX.radiusCard).stroke(pal.border, lineWidth: 1))
-            .shadow(color: pal.cardShadow, radius: 2, y: 1)
+            .shadow(color: pal.cardShadow, radius: 3, y: 1)
         }
         .buttonStyle(TXPressStyle())
     }
@@ -782,7 +806,6 @@ struct HomeView: View {
                             .foregroundColor(pal.dim)
                             .frame(height: 44).padding(.horizontal, 16)
                             .background(pal.fill)
-                            .overlay(Capsule().stroke(pal.border, lineWidth: 1))
                             .clipShape(Capsule())
                         }
                         .buttonStyle(TXPressStyle())
@@ -843,8 +866,7 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(pal.surface)
                 .clipShape(RoundedRectangle(cornerRadius: TX.radiusLarge))
-                .overlay(RoundedRectangle(cornerRadius: TX.radiusLarge).stroke(pal.border, lineWidth: 1))
-                .shadow(color: pal.cardShadow, radius: 2, y: 1)
+                .shadow(color: pal.cardShadow, radius: 3, y: 1)
             }
             .buttonStyle(TXPressStyle())
             Button { app.openTab(.library) } label: {
@@ -868,8 +890,7 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(pal.surface)
                 .clipShape(RoundedRectangle(cornerRadius: TX.radiusLarge))
-                .overlay(RoundedRectangle(cornerRadius: TX.radiusLarge).stroke(pal.border, lineWidth: 1))
-                .shadow(color: pal.cardShadow, radius: 2, y: 1)
+                .shadow(color: pal.cardShadow, radius: 3, y: 1)
             }
             .buttonStyle(TXPressStyle())
         }
@@ -1151,7 +1172,7 @@ struct SearchView: View {
                                 .background(kind == k.0 ? pal.surface : Color.clear)
                                 .clipShape(Capsule())
                                 .shadow(color: kind == k.0 ? pal.cardShadow : .clear,
-                                        radius: 2, y: 1)
+                                        radius: 3, y: 1)
                         }
                         .buttonStyle(TXPressStyle())
                     }
@@ -1266,9 +1287,6 @@ struct SearchView: View {
                 .padding(.horizontal, 14)
                 .frame(height: 36)
                 .background(sourceFilter == id ? pal.accentSoft : pal.fill)
-                .overlay(Capsule().stroke(
-                    sourceFilter == id ? pal.accent.opacity(0.35) : pal.border,
-                    lineWidth: 1))
                 .clipShape(Capsule())
         }
         .buttonStyle(TXPressStyle())
@@ -1387,7 +1405,6 @@ struct FlowChips: View {
                         .padding(.horizontal, 14)
                         .frame(height: 40)
                         .background(pal.fill)
-                        .overlay(Capsule().stroke(pal.border, lineWidth: 1))
                         .clipShape(Capsule())
                 }
                 .buttonStyle(TXPressStyle())
@@ -1491,7 +1508,7 @@ struct LibraryView: View {
                 HStack {
                     Text("隐私歌单").font(.system(size: 15)).foregroundColor(pal.text)
                     Spacer()
-                    Toggle("", isOn: $newPrivate).labelsHidden().tint(pal.accent)
+                    TXSwitch(isOn: $newPrivate, label: "设为隐私歌单")
                 }
                 HStack(spacing: 10) {
                     PillButton(title: createBusy ? "创建中…" : "创建",
@@ -2288,7 +2305,7 @@ struct RecordView: View {
                 .frame(height: 36)
                 .background(period == value ? pal.surface : Color.clear)
                 .clipShape(Capsule())
-                .shadow(color: period == value ? pal.cardShadow : .clear, radius: 2, y: 1)
+                .shadow(color: period == value ? pal.cardShadow : .clear, radius: 3, y: 1)
         }
         .buttonStyle(TXPressStyle())
     }
@@ -2502,7 +2519,6 @@ struct ChristmasView: View {
                     .foregroundColor(.white)
                     .frame(height: 44).padding(.horizontal, 20)
                     .background(Color.white.opacity(0.14))
-                    .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 1))
                     .clipShape(Capsule())
                 }
                 .buttonStyle(TXPressStyle())
@@ -2516,7 +2532,7 @@ struct ChristmasView: View {
             colors: [Color(hex: 0x173D2A), Color(hex: 0x1D5240), Color(hex: 0x5C2320)],
             startPoint: .leading, endPoint: .trailing))
         .clipShape(RoundedRectangle(cornerRadius: TX.radiusLarge))
-        .shadow(color: pal.cardShadow, radius: 2, y: 1)
+        .shadow(color: pal.cardShadow, radius: 3, y: 1)
     }
 
     @MainActor private func load() async {
@@ -2558,18 +2574,27 @@ struct ChristmasView: View {
     }
 }
 
-// MARK: - 慕容的收藏（空间版收藏页主内容）
+// MARK: - 收藏页（空间版收藏页主内容；标题随登录态/昵称走）
 
 struct CollectionView: View {
     @EnvironmentObject var app: AppState
+    @EnvironmentObject var auth: AuthStore
     @EnvironmentObject var player: Player
     @Environment(\.colorScheme) var scheme
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
-                ListHeaderView(title: "慕容的收藏",
-                               subtitle: "\(app.collection.count) 首 · 存在这台设备里，不依赖登录")
+                ListHeaderView(title: app.collectionPageTitle,
+                               subtitle: auth.isLoggedIn
+                                   ? "\(app.collection.count) 首 · 存在这台设备里，不依赖登录"
+                                   : "登录后同步歌单、红心和每日推荐；本地收藏的 \(app.collection.count) 首也在这里")
+                if !auth.isLoggedIn {
+                    PillButton(title: "去扫码登录", primary: true) {
+                        app.openTab(.settings)
+                    }
+                    .padding(.top, 16)
+                }
                 PlayButtons(onPlayAll: { player.playQueue(app.collection, start: 0) },
                             onShuffle: { player.playQueue(app.collection, start: 0, shuffle: true) },
                             disabled: app.collection.isEmpty)
@@ -2588,9 +2613,10 @@ struct CollectionView: View {
     }
 }
 
-// 收藏 tab（移动端「收藏」= 慕容的收藏；原生额外保留离线下载入口）
+// 收藏 tab（移动端「收藏」；原生额外保留离线下载入口）
 struct FavoritesView: View {
     @EnvironmentObject var app: AppState
+    @EnvironmentObject var auth: AuthStore
     @EnvironmentObject var player: Player
     @EnvironmentObject var downloads: DownloadStore
     @Environment(\.colorScheme) var scheme
@@ -2600,8 +2626,16 @@ struct FavoritesView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 36) {
                 VStack(alignment: .leading, spacing: 0) {
-                    PageHeader(title: "慕容的收藏",
-                               subtitle: "\(app.collection.count) 首 · 存在这台设备里，不依赖登录")
+                    PageHeader(title: app.collectionPageTitle,
+                               subtitle: auth.isLoggedIn
+                                   ? "\(app.collection.count) 首 · 存在这台设备里，不依赖登录"
+                                   : "登录后同步歌单、红心和每日推荐；本地收藏的 \(app.collection.count) 首也在这里")
+                    if !auth.isLoggedIn {
+                        PillButton(title: "去扫码登录", primary: true) {
+                            app.openTab(.settings)
+                        }
+                        .padding(.top, 16)
+                    }
                     PlayButtons(onPlayAll: { player.playQueue(app.collection, start: 0) },
                                 onShuffle: { player.playQueue(app.collection, start: 0, shuffle: true) },
                                 disabled: app.collection.isEmpty)
@@ -2843,7 +2877,7 @@ struct SettingsView: View {
                                     .lineLimit(2)
                             }
                             Spacer()
-                            Toggle("", isOn: Binding(
+                            TXSwitch(isOn: Binding(
                                 get: { app.enabledSources.contains(src.id) },
                                 set: { on in
                                     if on {
@@ -2855,8 +2889,7 @@ struct SettingsView: View {
                                     } else {
                                         app.enabledSources.removeAll { $0 == src.id }
                                     }
-                                }))
-                                .labelsHidden().tint(pal.accent)
+                                }), label: src.name)
                         }
                         .padding(.horizontal, 20)
                         .frame(height: 56)
@@ -2898,9 +2931,6 @@ struct SettingsView: View {
                 .padding(.horizontal, 12)
                 .frame(height: 36)
                 .background(app.br == value ? pal.accentSoft : pal.fill)
-                .overlay(Capsule().stroke(
-                    app.br == value ? pal.accent.opacity(0.35) : pal.border,
-                    lineWidth: 1))
                 .clipShape(Capsule())
         }
         .buttonStyle(TXPressStyle())
@@ -2953,7 +2983,7 @@ struct SettingsView: View {
                 Text(note).font(.system(size: 13)).foregroundColor(pal.dim)
             }
             Spacer()
-            Toggle("", isOn: isOn).labelsHidden().tint(pal.accent)
+            TXSwitch(isOn: isOn, label: title)
         }
         .padding(.horizontal, 20)
         .frame(height: 56)
@@ -3060,7 +3090,7 @@ struct SettingsView: View {
                 .frame(height: 32)
                 .background(app.theme == value ? pal.surface : Color.clear)
                 .clipShape(Capsule())
-                .shadow(color: app.theme == value ? pal.cardShadow : .clear, radius: 2, y: 1)
+                .shadow(color: app.theme == value ? pal.cardShadow : .clear, radius: 3, y: 1)
         }
         .buttonStyle(TXPressStyle())
     }
@@ -3157,7 +3187,7 @@ struct TrackMenuSheet: View {
                                 .font(.system(size: 13)).foregroundColor(pal.dim)
                                 .lineLimit(1)
                             if track.isExternal {
-                                Text("\(track.sourceName)歌曲：播放和歌词可以，红心会存进慕容的收藏。")
+                                Text("\(track.sourceName)歌曲：播放和歌词可以，红心会存进\(app.collectionTitle)。")
                                     .font(.system(size: 12)).foregroundColor(pal.faint)
                                     .lineLimit(2)
                             }
@@ -3184,7 +3214,8 @@ struct TrackMenuSheet: View {
                         dismiss()
                     }
                     menuRow(icon: inCollection ? "star.fill" : "star",
-                            label: inCollection ? "移出慕容的收藏" : "加入慕容的收藏",
+                            label: inCollection ? "移出\(app.collectionTitle)"
+                                                : "加入\(app.collectionTitle)",
                             accent: inCollection) {
                         app.toggleCollection(track)
                         dismiss()

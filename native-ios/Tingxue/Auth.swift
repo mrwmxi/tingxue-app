@@ -155,8 +155,7 @@ struct LoginView: View {
 
                     ZStack {
                         RoundedRectangle(cornerRadius: TX.radiusLarge).fill(pal.surfaceElevated)
-                            .overlay(RoundedRectangle(cornerRadius: TX.radiusLarge)
-                                .stroke(pal.border, lineWidth: 1))
+                            .shadow(color: pal.cardShadow, radius: 3, y: 1)
                         RoundedRectangle(cornerRadius: TX.radiusCard).fill(Color.white)
                             .padding(12)
                         if let img = qrImage {

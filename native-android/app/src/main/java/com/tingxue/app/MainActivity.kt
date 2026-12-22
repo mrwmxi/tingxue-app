@@ -82,8 +82,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -352,7 +350,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
         collectionTracks = if (exists) collectionTracks.filter { it.key != track.key }
         else collectionTracks + track
         Store.collection = collectionTracks
-        showToast(if (exists) "已移出慕容的收藏" else "已加入慕容的收藏")
+        showToast(if (exists) "已移出我的收藏" else "已加入我的收藏")
     }
 
     fun openArtist(id: Long) {
@@ -486,7 +484,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
     }
 
     fun onLike(track: Track) {
-        // 红心同步只对已登录网易云；其他源/未登录进本地「慕容的收藏」（空间版 heartToggle）
+        // 红心同步只对已登录网易云；其他源/未登录进本地「我的收藏」（空间版 heartToggle）
         if (track.source != Source.NETEASE || profile == null) { toggleCollection(track); return }
         val id = track.sid.toLongOrNull() ?: return
         val like = !likedIds.contains(id)
@@ -1440,7 +1438,7 @@ private fun TrackMenuSheet(
                     )
                     if (track.source != Source.NETEASE && track.source != Source.LOCAL) {
                         Text(
-                            "${track.source.label}的歌，收藏存在本地「慕容的收藏」",
+                            "${track.source.label}的歌，收藏存在本地「我的收藏」",
                             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -1453,7 +1451,7 @@ private fun TrackMenuSheet(
                     MenuRow(if (hearted) "取消红心" else "红心") { onHeart(); onDismiss() }
                     MenuRow("收藏到我的歌单") { showCollect = true }
                 }
-                MenuRow(if (inCollection) "移出慕容的收藏" else "加入慕容的收藏") {
+                MenuRow(if (inCollection) "移出我的收藏" else "加入我的收藏") {
                     onToggleCollection(); onDismiss()
                 }
                 if (track.artistId > 0) MenuRow("查看歌手") { onDismiss(); onArtist() }
@@ -1828,10 +1826,9 @@ private fun HomeScreen(
             // 搜索入口 h48 全胶囊
             Row(
                 Modifier.fillMaxWidth().height(48.dp)
+                    .shadow(if (txDark()) Tx.shadowCardDark else 2.dp, Tx.pillShape, clip = false)
                     .clip(Tx.pillShape)
                     .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline,
-                        Tx.pillShape)
                     .pressClickable { onSearchTab() }
                     .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1904,8 +1901,6 @@ private fun HomeScreen(
                     Modifier.fillMaxWidth().shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusLarge), clip = false)
             .clip(RoundedCornerShape(Tx.radiusLarge))
                         .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline,
-                            RoundedCornerShape(Tx.radiusLarge))
                         .padding(16.dp)
                 ) {
                     Column {
@@ -1966,8 +1961,6 @@ private fun HomeScreen(
                     Modifier.fillMaxWidth().shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusLarge), clip = false)
             .clip(RoundedCornerShape(Tx.radiusLarge))
                         .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline,
-                            RoundedCornerShape(Tx.radiusLarge))
                         .padding(20.dp)
                 ) {
                     Column {
@@ -2061,7 +2054,11 @@ private fun HomeScreen(
         Column(Modifier.padding(horizontal = 20.dp)) {
             if (collectionTracks.isNotEmpty()) {
                 Spacer(Modifier.height(28.dp))
-                SectionHeader("慕容的收藏", action = "全部", onAction = onGoCollection)
+                SectionHeader(
+                    if (profile?.nickname.isNullOrBlank()) "我的收藏"
+                    else "${profile!!.nickname}的收藏",
+                    action = "全部", onAction = onGoCollection,
+                )
             }
         }
         collectionTracks.take(5).forEachIndexed { i, tr ->
@@ -2112,8 +2109,6 @@ private fun HomeScreen(
                 Modifier.fillMaxWidth().shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusCard), clip = false)
             .clip(RoundedCornerShape(Tx.radiusCard))
                     .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline,
-                        RoundedCornerShape(Tx.radiusCard))
                     .pressClickable { onGoLocal() }
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2162,8 +2157,6 @@ private fun QuickCard(
         modifier.shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusCard), clip = false)
             .clip(RoundedCornerShape(Tx.radiusCard))
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline,
-                RoundedCornerShape(Tx.radiusCard))
             .pressClickable { onClick() }
             .padding(vertical = 14.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2197,8 +2190,6 @@ private fun EntryCard(
         modifier.shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusCard), clip = false)
             .clip(RoundedCornerShape(Tx.radiusCard))
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline,
-                RoundedCornerShape(Tx.radiusCard))
             .pressClickable { onClick() }
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2316,7 +2307,6 @@ private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> U
     Row(
         Modifier.clip(RoundedCornerShape(Tx.radiusCover))
             .background(txFill())
-            .border(1.dp, txBorder(), RoundedCornerShape(Tx.radiusCover))
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
@@ -2465,10 +2455,9 @@ private fun SearchScreen(
         Column(Modifier.padding(horizontal = 20.dp)) {
             Row(
                 Modifier.fillMaxWidth().height(48.dp)
+                    .shadow(if (txDark()) Tx.shadowCardDark else 2.dp, Tx.pillShape, clip = false)
                     .clip(Tx.pillShape)
                     .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline,
-                        Tx.pillShape)
                     .padding(start = 18.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -2515,8 +2504,6 @@ private fun SearchScreen(
                     Modifier.fillMaxWidth().shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusCard), clip = false)
             .clip(RoundedCornerShape(Tx.radiusCard))
                         .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline,
-                            RoundedCornerShape(Tx.radiusCard))
                         .padding(vertical = 6.dp)
                 ) {
                     suggestions.take(8).forEach { s ->
@@ -2729,7 +2716,7 @@ private fun SourceChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .background(
                 if (selected) MaterialTheme.colorScheme.primary else txFill()
             )
-            .then(if (selected) Modifier else Modifier.border(1.dp, txBorder(), Tx.pillShape))
+            .then(if (selected) Modifier else Modifier.border(0.5.dp, txBorder(), Tx.pillShape))
             .pressClickable { onClick() }
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
@@ -2750,7 +2737,7 @@ private fun FlowChips(items: List<String>, onClick: (String) -> Unit) {
             Box(
                 Modifier.height(Tx.buttonHSmall).clip(Tx.pillShape)
                     .background(txFill())
-                    .border(1.dp, txBorder(), Tx.pillShape)
+                    .border(0.5.dp, txBorder(), Tx.pillShape)
                     .pressClickable { onClick(s) }
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
@@ -2897,8 +2884,8 @@ private fun CreatePlaylistDialog(
                     Checkbox(
                         checked = privacy, onCheckedChange = { privacy = it },
                         colors = CheckboxDefaults.colors(
-                            checkedColor = MaterialTheme.colorScheme.primary,
-                            uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            checkedColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
+                            uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                         ),
                     )
                     Text("设为隐私歌单", fontSize = 14.sp)
@@ -3170,7 +3157,15 @@ private fun ManagePlaylistDialog(
 }
 
 
-// ---------------- 慕容的收藏 + 离线/本地 ----------------
+// ---------------- 我的收藏 + 离线/本地 ----------------
+
+/** 收藏页标题（1.0.9 通用化，不写死任何人名字）：未登录先引导登录，
+ * 登录后用账号昵称，拿不到昵称用「我的收藏」。 */
+private fun collectionTitle(profile: Profile?): String = when {
+    profile == null -> "你好，请先登录"
+    profile.nickname.isNotBlank() -> "${profile.nickname}的收藏"
+    else -> "我的收藏"
+}
 
 @Composable
 private fun FavoritesScreen(
@@ -3197,8 +3192,10 @@ private fun FavoritesScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Spacer(Modifier.height(52.dp))
         PageHeader(
-            "慕容的收藏",
-            "${collectionTracks.size} 首 · 存在这台手机里，不依赖登录",
+            collectionTitle(profile),
+            if (profile == null)
+                "登录后同步红心和歌单 · 本地收藏 ${collectionTracks.size} 首，不依赖登录"
+            else "${collectionTracks.size} 首 · 存在这台手机里，不依赖登录",
             profile?.avatar ?: "", onAvatar,
         )
         Column(Modifier.padding(horizontal = 20.dp)) {
@@ -3723,22 +3720,22 @@ private fun SettingsSection(title: String) {
 @Composable
 private fun SettingsCard(content: @Composable () -> Unit) {
     Column(
+        // 1.0.9：原先 shadow 叠了两层 + 1.dp 描边，边缘一圈深灰（用户圈出）；
+        // 现只留一层柔影、白卡浮浅底，照空间版 glass-card 观感。
         Modifier.fillMaxWidth()
             .shadow(
                 if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight,
                 RoundedCornerShape(Tx.radiusLarge), clip = false,
             )
-            .shadow(if (txDark()) Tx.shadowCardDark else Tx.shadowCardLight, RoundedCornerShape(Tx.radiusLarge), clip = false)
             .clip(RoundedCornerShape(Tx.radiusLarge))
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, txBorder(), RoundedCornerShape(Tx.radiusLarge))
     ) { content() }
 }
 
 @Composable
 private fun SettingsDivider() {
     Box(
-        Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp)
+        Modifier.fillMaxWidth().padding(start = 16.dp).height(0.5.dp)
             .background(txHairline())
     )
 }
@@ -3762,17 +3759,7 @@ private fun SwitchRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Switch(
-            checked = checked, onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = MaterialTheme.colorScheme.primary,
-                checkedBorderColor = MaterialTheme.colorScheme.primary,
-                uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                uncheckedTrackColor = txFill(),
-                uncheckedBorderColor = txBorder(),
-            ),
-        )
+        TxSwitch(checked = checked, onCheckedChange = onChange)
     }
 }
 
