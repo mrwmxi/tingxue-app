@@ -17,7 +17,7 @@
 ### 构建校验
 
 - Android：本地构建成功，`release/tingxue-native-1.0.9.apk` 13,864,026 字节，sha256 ca629365277377a6d072e21b2b7c401a090625221d358fd44ef524ff94d861e9，包名 com.tingxue.app，109/1.0.9，minSdk 26/targetSdk 34，apksigner 校验通过且证书与 1.0.8 一致（SHA-256 d944c42f…）可覆盖升级；包内无密钥与个人信息，可公开分发。
-- iOS：推送后云端构建结果见后续补记。
+- iOS：主提交 a318e90 推送私有仓库 main，云端构建 run 50985769816 成功（ipa-output status.json 核对 sha 一致）；IPA 未取回本地校验包内版本。
 
 ### 未验证项
 
