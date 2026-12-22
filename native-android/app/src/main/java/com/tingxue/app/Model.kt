@@ -2,14 +2,15 @@ package com.tingxue.app
 
 import org.json.JSONObject
 
-/** 音乐来源。实测 2026-12-20：网易云/酷我/B站可播；酷狗播放接口风控(err 30020)标灰；
- *  QQ 公开搜索无结果，标该源不可用。只播公开可播，不解锁 VIP。 */
+/** 音乐来源，顺序/文案与空间版 SOURCE_ORDER/SOURCE_LABELS 一致：
+ *  网易云 / QQ音乐 / B站 / 酷狗 / 酷我 / 咪咕（+本地）。只播公开可播，不解锁 VIP。 */
 enum class Source(val id: String, val label: String) {
     NETEASE("netease", "网易云"),
+    QQ("qq", "QQ音乐"),
+    BILIBILI("bilibili", "B站"),
     KUGOU("kugou", "酷狗"),
     KUWO("kuwo", "酷我"),
-    BILIBILI("bilibili", "B站"),
-    QQ("qq", "QQ"),
+    MIGU("migu", "咪咕"),
     LOCAL("local", "本地");
 
     companion object {
@@ -28,8 +29,11 @@ data class Track(
     val playable: Boolean = true,
     val reason: String = "",       // 不可播原因，如实展示
     val greyed: Boolean = false,   // 标灰但可点重试（如酷狗风控）
-    val albumId: String = "",      // 酷狗播放参数
+    val albumId: String = "",      // 酷狗播放参数 / 网易云专辑 id（字符串存）
     val albumAudioId: String = "",
+    val fee: Int = 0,              // 网易云 fee（1=VIP 标），与空间版一致
+    val artistId: Long = 0,        // 网易云歌手 id（歌手页）
+    val mvId: Long = 0,
 ) {
     val key: String get() = "${source.id}:$sid"
 
@@ -39,6 +43,7 @@ data class Track(
         put("durationSec", durationSec); put("playable", playable)
         put("reason", reason); put("greyed", greyed)
         put("albumId", albumId); put("albumAudioId", albumAudioId)
+        put("fee", fee); put("artistId", artistId); put("mvId", mvId)
     }
 
     companion object {
@@ -55,6 +60,9 @@ data class Track(
             greyed = o.optBoolean("greyed"),
             albumId = o.optString("albumId"),
             albumAudioId = o.optString("albumAudioId"),
+            fee = o.optInt("fee"),
+            artistId = o.optLong("artistId"),
+            mvId = o.optLong("mvId"),
         )
     }
 }
@@ -65,15 +73,37 @@ data class PlaylistInfo(
     val cover: String,
     val trackCount: Int,
     val isLiked: Boolean = false, // specialType==5 「我喜欢的音乐」
+    val playCount: Long = 0,
+    val creator: String = "",
+    val description: String = "",
+    val mine: Boolean = false,
+    val creatorId: Long = 0,
+    val subscribed: Boolean = false,
+)
+
+data class ArtistInfo(
+    val id: Long, val name: String, val cover: String, val brief: String = "",
+    val musicSize: Int = 0, val albumSize: Int = 0, val mvSize: Int = 0,
+    val fans: Long = 0, val followed: Boolean = false,
+)
+data class AlbumInfo(
+    val id: Long, val name: String, val cover: String, val artist: String = "",
+    val artistId: Long = 0, val publishTime: Long = 0, val trackCount: Int = 0,
+    val description: String = "",
+)
+data class SongComment(
+    val id: Long, val content: String, val time: Long, val likedCount: Int,
+    val liked: Boolean, val nickname: String, val avatarUrl: String,
+    val userId: Long, val beReplied: String = "",
 )
 
 data class Profile(val userId: Long, val nickname: String, val avatar: String)
 
 data class LyricWord(val startSec: Float, val durSec: Float, val text: String)
-data class LyricLine(val startSec: Float, val text: String, val words: List<LyricWord>? = null)
+data class LyricLine(val startSec: Float, val text: String, val words: List<LyricWord>? = null, val trans: String = "")
 
 enum class PlayMode(val label: String) {
-    SEQUENCE("顺序"), SHUFFLE("随机"), REPEAT_ONE("单曲循环");
+    SEQUENCE("顺序播放"), SHUFFLE("随机播放"), REPEAT_ONE("单曲循环");
 
     fun next() = entries[(ordinal + 1) % entries.size]
 }
@@ -87,4 +117,11 @@ fun fmtSize(bytes: Long): String = when {
     bytes >= 1024L * 1024 -> "%.1f MB".format(bytes / 1024.0 / 1024.0)
     bytes >= 1024 -> "%.0f KB".format(bytes / 1024.0)
     else -> "$bytes B"
+}
+
+/** 与空间版 fmtCount 一致：亿/万保留一位小数。 */
+fun fmtCount(n: Long): String = when {
+    n >= 100_000_000 -> "%.1f亿".format(n / 100_000_000.0)
+    n >= 10_000 -> "%.1f万".format(n / 10_000.0)
+    else -> n.toString()
 }

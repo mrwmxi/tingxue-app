@@ -4,9 +4,9 @@ import CoreImage
 import Security
 
 // 网易云扫码登录：二维码本地生成（CoreImage），unikey 不发第三方；
-// MUSIC_U 只存本机钥匙串，不上传任何服务器、不入代码仓库。
-// 注意：二维码显示在本机时没法用本机网易云扫自己——请用另一台设备的网易云扫码，
-// 或复制登录链接到网易云打开确认（后者未真机验证）。
+// 完整登录 cookie（含 MUSIC_U）只存本机钥匙串，不上传任何服务器、不入代码仓库。
+// 文案与状态机对齐空间源码 SettingsView 扫码区（800 过期自动刷新、
+// 801 等待扫码、802 已扫待确认、803 成功、805 授权但没拿到凭证）。
 
 enum Keychain {
     static func save(_ value: String, key: String) {
@@ -50,51 +50,66 @@ final class AuthStore: ObservableObject {
     @Published var likedIds: Set<String> = []
     var isLoggedIn: Bool { profile != nil }
 
-    private let musicUKey = "tingxue-netease-music-u"
+    private let cookieKey = "tingxue-netease-music-u"
     private let profileKey = "tingxue-netease-profile"
 
     init() {
-        if let musicU = Keychain.load(key: musicUKey), !musicU.isEmpty {
-            NeteaseSession.shared.musicU = musicU
+        if let stored = Keychain.load(key: cookieKey), !stored.isEmpty {
+            // 旧版只存 MUSIC_U 值，新版存完整 cookie 串；两种都认
+            NeteaseSession.shared.cookie = stored.contains("MUSIC_U=")
+                ? stored : "MUSIC_U=\(stored)"
             if let raw = UserDefaults.standard.data(forKey: profileKey),
                let p = try? JSONDecoder().decode(NeteaseProfile.self, from: raw) {
                 profile = p
+                AuthUID.shared.value = p.userId
             }
         }
     }
 
-    func adopt(musicU: String, profile: NeteaseProfile?) {
-        NeteaseSession.shared.musicU = musicU
-        Keychain.save(musicU, key: musicUKey)
+    func adopt(cookie: String, profile: NeteaseProfile?) {
+        NeteaseSession.shared.cookie = cookie
+        Keychain.save(cookie, key: cookieKey)
         self.profile = profile
+        AuthUID.shared.value = profile?.userId ?? 0
+        APICache.shared.clear()
         if let p = profile, let raw = try? JSONEncoder().encode(p) {
             UserDefaults.standard.set(raw, forKey: profileKey)
         }
     }
 
     func logout() {
-        NeteaseSession.shared.musicU = ""
-        Keychain.delete(key: musicUKey)
+        NeteaseSession.shared.cookie = ""
+        AuthUID.shared.value = 0
+        Keychain.delete(key: cookieKey)
         UserDefaults.standard.removeObject(forKey: profileKey)
         profile = nil
         likedIds = []
+        APICache.shared.clear()
     }
 
     func refreshLiked() async {
-        guard let uid = profile?.userId else { return }
-        if let ids = try? await MusicAPI.fetchLikedIds(uid: uid) {
+        guard isLoggedIn else { return }
+        if let ids = try? await MusicAPI.fetchLikedIds() {
             likedIds = ids
         }
     }
 
-    func toggleLike(_ track: Track) async throws {
+    /// 红心（只对网易云）：乐观更新，失败回滚并把服务端原因抛给 toast，
+    /// 对齐 App.tsx likeToggle。返回 toast 文案。
+    func toggleLike(_ track: Track) async throws -> String {
         guard track.source == "netease" else {
             throw APIError.message("红心只支持网易云歌曲")
         }
-        guard isLoggedIn else { throw APIError.message("先扫码登录网易云") }
+        guard isLoggedIn else { throw APIError.message("先扫码登录") }
         let like = !likedIds.contains(track.sid)
-        try await MusicAPI.likeSong(songId: track.sid, like: like)
         if like { likedIds.insert(track.sid) } else { likedIds.remove(track.sid) }
+        do {
+            _ = try await MusicAPI.likeSong(songId: track.sid, like: like)
+            return like ? "《\(track.title)》已红心" : "已取消红心"
+        } catch {
+            if like { likedIds.remove(track.sid) } else { likedIds.insert(track.sid) }
+            throw APIError.message("红心失败：\(error.localizedDescription)")
+        }
     }
 }
 
@@ -109,7 +124,8 @@ func makeQRImage(_ text: String) -> UIImage? {
     return UIImage(cgImage: cg)
 }
 
-// 扫码登录页
+// 扫码登录页（数值照 SettingsView：qr-frame 圆角 26 内边距 12、
+// 白底圆角 18 内边距 16、二维码 232、状态 15 semibold、按钮 h44 胶囊）
 struct LoginView: View {
     @EnvironmentObject var auth: AuthStore
     @EnvironmentObject var app: AppState
@@ -117,108 +133,220 @@ struct LoginView: View {
     @Environment(\.colorScheme) var scheme
     @State private var qrImage: UIImage?
     @State private var loginURL: String = ""
-    @State private var status: String = "正在生成二维码…"
-    @State private var polling = false
-    @State private var generation = 0  // 轮询代次：刷新二维码后旧轮询立即作废，不与新轮询并发
+    @State private var status: String = "等待扫码…"
+    @State private var statusKind: String = "waiting"  // waiting/scanned/success/expired/error
+    @State private var busy = false
+    @State private var checking = false
+    @State private var generation = 0
+    @State private var currentKey = ""
+
+    private var pal: TXPalette { TXPalette.resolve(scheme) }
 
     var body: some View {
         NavigationView {
-            VStack(spacing: 20) {
-                if let img = qrImage {
-                    Image(uiImage: img)
-                        .interpolation(.none)
-                        .resizable()
-                        .frame(width: 230, height: 230)
-                        .padding(14)
-                        .background(Color.white)
-                        .cornerRadius(18)
-                        .shadow(radius: 8)
-                } else {
-                    ProgressView().frame(width: 230, height: 230)
-                }
-                Text(status).font(.headline)
-                    .foregroundColor(TXPalette.resolve(scheme).text)
-                Text("请用另一台设备上的网易云音乐 App 扫码\n（本机没法扫自己的屏幕；也可复制链接到网易云打开确认，未真机验证）")
-                    .font(.footnote).foregroundColor(TXPalette.resolve(scheme).muted)
-                    .multilineTextAlignment(.center)
-                HStack(spacing: 12) {
-                    Button("刷新二维码") { Task { await start() } }
-                        .buttonStyle(.bordered)
-                    Button("复制登录链接") {
-                        UIPasteboard.general.string = loginURL
-                        app.toast("登录链接已复制")
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    Text("扫码登录").font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(pal.text)
+                    Text("用手机上的网易云音乐 App「扫一扫」扫这个二维码，确认后这里会自动登录，歌单和每日推荐随即同步。正在用手机看这个页面、扫不了自己的屏幕时，点「打开登录链接」跳过去确认也一样。")
+                        .font(.system(size: 14)).foregroundColor(pal.dim)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 6)
+
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 26).fill(pal.surfaceElevated)
+                            .overlay(RoundedRectangle(cornerRadius: 26)
+                                .stroke(pal.border, lineWidth: 1))
+                        RoundedRectangle(cornerRadius: 18).fill(Color.white)
+                            .padding(12)
+                        if let img = qrImage {
+                            Image(uiImage: img)
+                                .interpolation(.none).resizable()
+                                .frame(width: 232, height: 232)
+                                .padding(28)
+                        } else {
+                            ProgressView().frame(width: 232, height: 232).padding(28)
+                        }
                     }
-                    .buttonStyle(.bordered)
-                    .disabled(loginURL.isEmpty)
+                    .frame(width: 288, height: 288)
+                    .padding(.top, 20)
+
+                    HStack(spacing: 8) {
+                        Circle().fill(statusColor).frame(width: 8, height: 8)
+                        Text(status).font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(pal.text)
+                    }
+                    .padding(.top, 16)
+
+                    VStack(spacing: 8) {
+                        Button {
+                            if let url = URL(string: loginURL) {
+                                UIApplication.shared.open(url)
+                            }
+                        } label: {
+                            Text("打开登录链接")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity).frame(height: 44)
+                                .background(pal.accent).clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain).disabled(loginURL.isEmpty)
+                        HStack(spacing: 8) {
+                            Button { Task { await manualCheck() } } label: {
+                                Text(checking ? "检查中…" : "我已授权，检查状态")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(pal.accent)
+                                    .frame(maxWidth: .infinity).frame(height: 44)
+                                    .background(pal.fill).clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain).disabled(checking || currentKey.isEmpty)
+                            Button { Task { await start() } } label: {
+                                Text(busy ? "生成中…" : "刷新二维码")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(pal.text)
+                                    .frame(maxWidth: .infinity).frame(height: 44)
+                                    .background(pal.fill).clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain).disabled(busy)
+                        }
+                        Button("复制链接") {
+                            UIPasteboard.general.string = loginURL
+                            app.toast("登录链接已复制")
+                        }
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(pal.dim)
+                        .frame(height: 44)
+                        .disabled(loginURL.isEmpty)
+                    }
+                    .padding(.top, 20)
+
+                    Text("二维码在本机生成，登录链接不会发给任何第三方；登录态只保存在本机钥匙串。")
+                        .font(.system(size: 12)).foregroundColor(pal.dim)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 16)
                 }
-                Spacer()
+                .padding(24)
             }
-            .padding(.top, 32)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(TXPalette.resolve(scheme).bg)
+            .background(pal.bg)
             .navigationTitle("扫码登录网易云")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { polling = false; generation += 1; dismiss() }
+                    Button("关闭") { generation += 1; dismiss() }
                 }
             }
             .task { await start() }
-            .onDisappear { polling = false; generation += 1 }
+            .onDisappear { generation += 1 }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private var statusColor: Color {
+        switch statusKind {
+        case "success": return pal.xmasGreen
+        case "scanned": return pal.warm
+        case "expired", "error": return pal.accent
+        default: return pal.faint
         }
     }
 
     @MainActor private func start() async {
         generation += 1
         let gen = generation
-        polling = false
+        busy = true
         status = "正在生成二维码…"
+        statusKind = "waiting"
         do {
             let key = try await MusicAPI.qrUnikey()
+            guard gen == generation else { return }
+            currentKey = key
             loginURL = "https://music.163.com/login?codekey=\(key)"
             qrImage = makeQRImage(loginURL)
-            status = "请用网易云音乐 App 扫码"
-            guard gen == generation else { return }  // 生成期间又刷新了，旧的作废
-            polling = true
-            for _ in 0..<90 {
-                if !polling || gen != generation { return }
-                try await Task.sleep(nanoseconds: 2_000_000_000)
-                if !polling || gen != generation { return }
+            status = "等待扫码…"
+            busy = false
+            await poll(key: key, gen: gen)
+        } catch {
+            guard gen == generation else { return }
+            status = error.localizedDescription.isEmpty
+                ? "二维码生成失败，点刷新重试" : error.localizedDescription
+            statusKind = "error"
+            busy = false
+        }
+    }
+
+    @MainActor private func poll(key: String, gen: Int) async {
+        // 2 秒一轮（空间版同），800 自动刷新，网络失败自动重试不中断
+        while gen == generation {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if gen != generation { return }
+            do {
                 let r = try await MusicAPI.qrCheck(key: key)
+                if gen != generation { return }
                 switch r.code {
-                case 800:
-                    status = "二维码已过期，请点刷新二维码"
-                    polling = false
-                    return
-                case 801: status = "等待扫码…"
-                case 802: status = "已扫码，请在手机上确认"
                 case 803:
-                    if r.musicU.isEmpty {
-                        status = "授权成功但未拿到登录凭证，请刷新重新扫码"
-                        polling = false
-                        return
-                    }
-                    var prof = r.profile
-                    if prof == nil {
-                        NeteaseSession.shared.musicU = r.musicU
-                        prof = try? await MusicAPI.fetchProfile()
-                    }
-                    await auth.adopt(musicU: r.musicU, profile: prof)
-                    status = "登录成功"
-                    polling = false
-                    app.toast("登录成功")
-                    await auth.refreshLiked()
-                    dismiss()
+                    await finishLogin(r)
+                    return
+                case 802:
+                    status = "已扫码，在手机上点确认登录"
+                    statusKind = "scanned"
+                case 801:
+                    status = "等待扫码…"
+                    statusKind = "waiting"
+                case 800:
+                    status = "二维码已过期，正在自动刷新…"
+                    statusKind = "expired"
+                    await start()
+                    return
+                case 805:
+                    status = r.message
+                    statusKind = "error"
                     return
                 default:
-                    if !r.message.isEmpty { status = r.message }
+                    status = r.message
                 }
+            } catch {
+                if gen != generation { return }
+                status = "检查登录状态失败（\(error.localizedDescription)），正在自动重试…"
+                statusKind = "error"
             }
-            status = "扫码超时，请刷新重试"
-            polling = false
-        } catch {
-            status = "生成失败：\(error.localizedDescription)"
-            polling = false
         }
+    }
+
+    @MainActor private func manualCheck() async {
+        guard !currentKey.isEmpty, !checking else { return }
+        checking = true
+        defer { checking = false }
+        do {
+            let r = try await MusicAPI.qrCheck(key: currentKey)
+            switch r.code {
+            case 803: await finishLogin(r)
+            case 802:
+                status = "已扫码，在手机上点确认登录"
+                statusKind = "scanned"
+            case 800:
+                status = "二维码已过期，正在自动刷新…"
+                statusKind = "expired"
+                await start()
+            default:
+                status = r.message
+                if r.code == 805 { statusKind = "error" }
+            }
+        } catch {
+            status = "检查登录状态失败（\(error.localizedDescription)），正在自动重试…"
+            statusKind = "error"
+        }
+    }
+
+    @MainActor private func finishLogin(_ r: MusicAPI.QRCheck) async {
+        status = "登录成功，正在同步你的歌单…"
+        statusKind = "success"
+        var prof = r.profile
+        if prof == nil {
+            prof = try? await MusicAPI.fetchProfile()
+        }
+        auth.adopt(cookie: r.cookie, profile: prof)
+        app.toast(prof.map { "欢迎回来，\($0.nickname)" } ?? "登录成功")
+        await auth.refreshLiked()
+        dismiss()
     }
 }

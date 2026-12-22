@@ -22,6 +22,9 @@ data class PlaybackUiState(
     val mode: PlayMode = PlayMode.SEQUENCE,
     val loading: Boolean = false,
     val error: String? = null,
+    val rate: Float = 1f,
+    val sleepEndMs: Long = 0,
+    val sleepAfterTrack: Boolean = false,
 ) {
     val current: Track? get() = queue.getOrNull(index)
 }
@@ -42,6 +45,11 @@ object Commands {
     const val ADD_NEXT = "com.tingxue.ADD_NEXT"
     const val SET_MODE = "com.tingxue.SET_MODE"
     const val CLEAR_QUEUE = "com.tingxue.CLEAR_QUEUE"
+    const val ADD_QUEUE = "com.tingxue.ADD_QUEUE"
+    const val MOVE = "com.tingxue.MOVE"
+    const val SET_RATE = "com.tingxue.SET_RATE"
+    const val SET_SLEEP = "com.tingxue.SET_SLEEP"
+    const val APPEND_QUEUE = "com.tingxue.APPEND_QUEUE"
 }
 
 /** UI 侧控制器：通过 MediaController 连 PlaybackService，标准播放控制 + 自定义队列命令。 */
@@ -101,6 +109,19 @@ object PlayerController {
     })
     fun setMode(mode: PlayMode) = send(Commands.SET_MODE, Bundle().apply { putString("mode", mode.name) })
     fun clearQueue() = send(Commands.CLEAR_QUEUE)
+    fun addToQueue(track: Track) = send(Commands.ADD_QUEUE, Bundle().apply {
+        putString("track", track.toJson().toString())
+    })
+    fun appendQueue(tracks: List<Track>) {
+        val arr = JSONArray(); tracks.forEach { arr.put(it.toJson()) }
+        send(Commands.APPEND_QUEUE, Bundle().apply { putString("tracks", arr.toString()) })
+    }
+    fun move(from: Int, to: Int) = send(Commands.MOVE, Bundle().apply {
+        putInt("from", from); putInt("to", to)
+    })
+    fun setRate(rate: Float) = send(Commands.SET_RATE, Bundle().apply { putFloat("rate", rate) })
+    /** mins: 0=关，-1=播完这首，其余=分钟数（空间版睡眠定时）。 */
+    fun setSleep(mins: Int) = send(Commands.SET_SLEEP, Bundle().apply { putInt("mins", mins) })
 
     fun toggle() = withController { c -> if (c.isPlaying) c.pause() else c.play() }
     fun play() = withController { it.play() }

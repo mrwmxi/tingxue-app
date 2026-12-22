@@ -9,6 +9,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -50,6 +51,10 @@ class PlaybackService : MediaSessionService() {
     private var index: Int = -1
     private var mode: PlayMode = PlayMode.SEQUENCE
     private var consecutiveErrors = 0
+    private var rate = 1f
+    private var sleepEndMs = 0L
+    private var sleepAfterTrack = false
+    private var sleepJob: Job? = null
     private var resolveJob: Job? = null
 
     override fun onCreate() {
@@ -169,8 +174,8 @@ class PlaybackService : MediaSessionService() {
                 val dataSourceFactory = if (uri.scheme == "http" || uri.scheme == "https") {
                     DefaultHttpDataSource.Factory()
                         .setUserAgent(
-                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                                "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+                            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 " +
+                                "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0"
                         )
                         // 网易云外链 https -> http://*.music.126.net，必须允许跨协议重定向
                         // （明文范围由 network_security_config 限定在音乐源域名）
@@ -184,8 +189,13 @@ class PlaybackService : MediaSessionService() {
                 val source = ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(item)
                 exo.setMediaSource(source)
                 exo.prepare()
+                exo.playbackParameters = PlaybackParameters(rate)
                 exo.play()
                 consecutiveErrors = 0
+                Store.rememberRecent(track)
+                if (downloaded == null && track.source != Source.LOCAL) {
+                    // 试听等提示在 resolve 时已带 note，这里不重复弹窗
+                }
             } catch (e: Exception) {
                 PlaybackState.update {
                     it.copy(loading = false, error = "「${track.title}」${e.message ?: "不可播"}")
@@ -269,12 +279,63 @@ class PlaybackService : MediaSessionService() {
         publish()
     }
 
+    private fun addToQueue(track: Track) {
+        queue = queue + track
+        if (index < 0) { index = 0; publish(); playCurrent() } else publish()
+    }
+
+    private fun appendQueue(tracks: List<Track>) {
+        val seen = queue.map { it.key }.toSet()
+        queue = queue + tracks.filter { it.key !in seen }
+        publish()
+    }
+
+    private fun move(from: Int, to: Int) {
+        if (from !in queue.indices || to !in queue.indices || from == to) return
+        val list = queue.toMutableList()
+        val item = list.removeAt(from); list.add(to, item)
+        queue = list
+        index = when {
+            index == from -> to
+            from < index && to >= index -> index - 1
+            from > index && to <= index -> index + 1
+            else -> index
+        }
+        publish()
+    }
+
+    private fun setRate(r: Float) {
+        rate = r; exo.playbackParameters = PlaybackParameters(r); publish()
+    }
+
+    private fun setSleep(mins: Int) {
+        sleepJob?.cancel()
+        when {
+            mins == 0 -> { sleepEndMs = 0; sleepAfterTrack = false }
+            mins == -1 -> { sleepEndMs = 0; sleepAfterTrack = true }
+            else -> {
+                sleepAfterTrack = false
+                sleepEndMs = System.currentTimeMillis() + mins * 60_000L
+                sleepJob = scope.launch {
+                    delay(mins * 60_000L)
+                    sleepEndMs = 0; exo.pause()
+                    PlaybackState.update { it.copy(error = "睡眠定时到，先停了，晚安", sleepEndMs = 0) }
+                    publish()
+                }
+            }
+        }
+        publish()
+    }
+
     private fun publish() {
         PlaybackState.update {
             it.copy(
                 queue = queue,
                 index = index,
                 mode = mode,
+                rate = rate,
+                sleepEndMs = sleepEndMs,
+                sleepAfterTrack = sleepAfterTrack,
                 isPlaying = exo.isPlaying,
                 durationMs = if (exo.duration > 0) exo.duration
                 else (queue.getOrNull(index)?.durationSec ?: 0) * 1000L,
@@ -303,7 +364,13 @@ class PlaybackService : MediaSessionService() {
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) = publish()
         override fun onPlaybackStateChanged(state: Int) {
-            if (state == Player.STATE_ENDED && mode != PlayMode.REPEAT_ONE) next()
+            if (state == Player.STATE_ENDED && mode != PlayMode.REPEAT_ONE) {
+                if (sleepAfterTrack) {
+                    sleepAfterTrack = false
+                    PlaybackState.update { it.copy(error = "睡眠定时到，这首播完先停了，晚安", sleepAfterTrack = false) }
+                    exo.pause()
+                } else next()
+            }
             publish()
         }
         override fun onPlayerError(error: PlaybackException) {
@@ -354,6 +421,11 @@ class PlaybackService : MediaSessionService() {
                 .add(SessionCommand(Commands.ADD_NEXT, Bundle.EMPTY))
                 .add(SessionCommand(Commands.SET_MODE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.CLEAR_QUEUE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.ADD_QUEUE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.APPEND_QUEUE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.SET_SLEEP, Bundle.EMPTY))
+                .add(SessionCommand(Commands.SET_RATE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.MOVE, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(sessionCommands)
@@ -383,6 +455,16 @@ class PlaybackService : MediaSessionService() {
                     queue = emptyList(); index = -1
                     exo.stop(); exo.clearMediaItems(); publish()
                 }
+                Commands.ADD_QUEUE -> args.getString("track")?.let {
+                    addToQueue(Track.fromJson(JSONObject(it)))
+                }
+                Commands.APPEND_QUEUE -> {
+                    val arr = JSONArray(args.getString("tracks") ?: "[]")
+                    appendQueue((0 until arr.length()).map { Track.fromJson(arr.getJSONObject(it)) })
+                }
+                Commands.MOVE -> move(args.getInt("from", -1), args.getInt("to", -1))
+                Commands.SET_RATE -> setRate(args.getFloat("rate", 1f))
+                Commands.SET_SLEEP -> setSleep(args.getInt("mins", 0))
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }

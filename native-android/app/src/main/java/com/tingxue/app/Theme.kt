@@ -12,18 +12,37 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * 「听雪」空间版同款视觉：浅色默认（#FAF6F8 雪粉底 + 白卡 + 单玫红 #E8325A），
- * 深色保留可切换。细雪 + 暖光点缀，封面是主要色彩来源。
+ * 与空间版 theme.css 逐值对齐（1.0.7）：
+ * 深色 bg #0f1013 / surface #1a1c21 / elevated #22242b / ink #f2f3f5 /
+ * dim #a6abb6 / faint #6e737f / accent #f43f5e / strong #fb4d6d / warm #f2b15c；
+ * 浅色 bg #f4f4f6 / surface #ffffff / ink #17181c / dim #5d626e /
+ * faint #9aa0ab / accent #e11d48 / strong #be123c / warm #d98a2b。
+ * 真实封面是唯一大面积色彩，单玫红强调。
  */
-val Rose = Color(0xFFE8325A)
-val RoseDark = Color(0xFFC81E47)
-val PinkSoft = Color(0xFFFDE7EE)      // 四白卡粉圆底 / 选中浅底
-val WarmOrange = Color(0xFFE08A00)    // 双节倒计时橙字
-val WarmGold = Color(0xFFF2C572)      // 圣诞卡金色点缀
-val ChristmasGreen = Color(0xFF0B3D2E)
-val SnowWhite = Color(0xFFF5F0F4)
-val InkBg = Color(0xFF141017)
-val InkSurface = Color(0xFF1F1822)
+val Rose = Color(0xFFF43F5E)          // dark --accent（浅色由 colorScheme.primary 给 #e11d48）
+val RoseStrong = Color(0xFFFB4D6D)
+val RoseLight = Color(0xFFE11D48)
+val PinkSoft = Color(0xFFF7E1E8)      // 浅色 accent-soft rgba(225,29,72,.10) 叠在 bg 上的近似实色
+val WarmOrange = Color(0xFFF2B15C)    // --warm dark
+val WarmGold = Color(0xFFF2B15C)
+val ChristmasGreen = Color(0xFF173D2A)
+val SnowWhite = Color(0xFFF2F3F5)
+val InkBg = Color(0xFF0F1013)
+val InkSurface = Color(0xFF1A1C21)
+val BgSoftDark = Color(0xFF14161A)
+val SurfaceElevatedDark = Color(0xFF22242B)
+val DimDark = Color(0xFFA6ABB6)
+val FaintDark = Color(0xFF6E737F)
+val PlaceholderDark = Color(0xFF24262D)
+val BgLight = Color(0xFFF4F4F6)
+val BgSoftLight = Color(0xFFECECEF)
+val InkLight = Color(0xFF17181C)
+val DimLight = Color(0xFF5D626E)
+val FaintLight = Color(0xFF9AA0AB)
+val PlaceholderLight = Color(0xFFE6E7EB)
+val WarmLight = Color(0xFFD98A2B)
+val XmasRed = Color(0xFFE0483E)
+val XmasGreen = Color(0xFF2E9E6B)
 
 private val DarkColors = darkColorScheme(
     primary = Rose,
@@ -33,35 +52,39 @@ private val DarkColors = darkColorScheme(
     onBackground = SnowWhite,
     surface = InkSurface,
     onSurface = SnowWhite,
-    surfaceVariant = Color(0xFF2A2030),
-    onSurfaceVariant = Color(0xFFB8A8B5),
-    outline = Color(0xFF3A2C3D),
+    surfaceVariant = SurfaceElevatedDark,
+    onSurfaceVariant = DimDark,
+    outline = Color(0x1AFFFFFF),       // --border rgba(255,255,255,.10)
+    outlineVariant = Color(0x14FFFFFF),// --hairline .065 近似
 )
 
 private val LightColors = lightColorScheme(
-    primary = Rose,
+    primary = RoseLight,
     onPrimary = Color.White,
-    secondary = Rose,
-    background = Color(0xFFFAF6F8),
-    onBackground = Color(0xFF241A20),
+    secondary = RoseLight,
+    background = BgLight,
+    onBackground = InkLight,
     surface = Color.White,
-    onSurface = Color(0xFF241A20),
-    surfaceVariant = Color(0xFFF3E9EE),
-    onSurfaceVariant = Color(0xFF7D6A74),
-    outline = Color(0xFFEADBE2),
+    onSurface = InkLight,
+    surfaceVariant = BgSoftLight,
+    onSurfaceVariant = DimLight,
+    outline = Color(0x1A17181C),       // rgba(23,24,28,.10)
+    outlineVariant = Color(0x1217181C),
 )
 
+/** theme.css 字阶：t-page 28/750、t-section 19/700、t-song 15/500、t-sub 13、t-caption 12。 */
 private val TingXueTypography = Typography(
-    headlineLarge = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.ExtraBold),
-    titleLarge = TextStyle(fontSize = 21.sp, fontWeight = FontWeight.Bold),
-    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-    bodyMedium = TextStyle(fontSize = 14.sp),
-    bodySmall = TextStyle(fontSize = 12.sp),
+    headlineLarge = TextStyle(fontSize = 28.sp, lineHeight = 33.6.sp, fontWeight = FontWeight(750)),
+    titleLarge = TextStyle(fontSize = 19.sp, lineHeight = 24.7.sp, fontWeight = FontWeight.Bold),
+    titleMedium = TextStyle(fontSize = 15.sp, lineHeight = 20.25.sp, fontWeight = FontWeight.Medium),
+    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 20.25.sp, fontWeight = FontWeight.Medium),
+    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.2.sp),
+    labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 16.8.sp),
 )
 
 @Composable
 fun TingXueTheme(dark: Boolean? = null, content: @Composable () -> Unit) {
-    // 浅色为默认由 Store 保证（未设置时返回 false）；null 仅表示用户明确选了「跟随系统」
+    // 空间版默认 auto（跟随系统）；null=跟随系统
     val useDark = dark ?: isSystemInDarkTheme()
     MaterialTheme(
         colorScheme = if (useDark) DarkColors else LightColors,

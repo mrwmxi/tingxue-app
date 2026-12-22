@@ -28,8 +28,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -102,36 +106,37 @@ fun CoverImage(
             )
         } else {
             Icon(
-                Icons.Filled.AcUnit,
+                Icons.Filled.MusicNote,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                 modifier = Modifier.size(28.dp),
             )
         }
     }
 }
 
-/** 来源徽章：与网页版一致的浅底彩字胶囊（单玫红强调，徽章只作来源区分）。 */
+@Composable
+fun CoverImage(cover: String, size: androidx.compose.ui.unit.Dp, radius: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    CoverImage(cover, modifier.size(size), cornerDp = radius.value.toInt())
+}
+
+/** 来源徽章（空间版）：fill 底 + dim 字，10px，圆角 4，px-1.5 leading-4。 */
 @Composable
 fun SourceBadge(source: Source) {
-    val color = when (source) {
-        Source.NETEASE -> Color(0xFFFF5C7A)
-        Source.KUGOU -> Color(0xFF4DA3FF)
-        Source.KUWO -> Color(0xFFFFB84D)
-        Source.BILIBILI -> Color(0xFFFB7299)
-        Source.QQ -> Color(0xFF31C27C)
-        Source.LOCAL -> Color(0xFFB39DDB)
-    }
+    val dark = MaterialTheme.colorScheme.background == InkBg
     Text(
         source.label,
-        color = color,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 16.sp,
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(50))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .clip(RoundedCornerShape(4.dp))
+            .background(
+                if (dark) Color.White.copy(alpha = 0.075f)
+                else Color(0xFF17181C).copy(alpha = 0.055f)
+            )
+            .padding(horizontal = 6.dp),
     )
 }
 
@@ -146,70 +151,108 @@ fun TrackRow(
     downloadProgress: Float? = null,
     isDownloaded: Boolean = false,
     hideMeta: Boolean = false,
+    index: Int = -1,
+    hearted: Boolean = false,
     onPlay: () -> Unit,
     onDownload: (() -> Unit)? = null,
     onAddNext: (() -> Unit)? = null,
+    onHeart: (() -> Unit)? = null,
+    onMenu: (() -> Unit)? = null,
 ) {
-    val dimmed = !track.playable || track.greyed
+    // 空间版 TrackRow：h-[60px] gap-3 px-1 hairline 下边框，当前行 rounded-xl accent-soft；
+    // 封面 44 r8，歌名 t-song 15/500，副行 t-sub 13 dim，徽章 10px。
     val dark = MaterialTheme.colorScheme.background == InkBg
+    val accent = MaterialTheme.colorScheme.primary
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 5.dp)
-            .shadow(if (dark) 0.dp else 3.dp, RoundedCornerShape(20.dp), clip = false)
-            .clip(RoundedCornerShape(20.dp))
+            .height(60.dp)
+            .padding(horizontal = 20.dp)
+            .clip(RoundedCornerShape(if (isCurrent) 12.dp else 0.dp))
             .background(
-                if (isCurrent) {
-                    if (dark) Rose.copy(alpha = 0.16f) else PinkSoft
-                } else MaterialTheme.colorScheme.surface
-            )
-            .border(
-                1.dp,
-                if (isCurrent) Rose.copy(alpha = 0.55f)
-                else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
-                RoundedCornerShape(20.dp),
+                if (isCurrent) accent.copy(alpha = if (dark) 0.15f else 0.10f)
+                else Color.Transparent
             )
             .clickable { onPlay() }
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-            .alpha(if (dimmed && !isCurrent) 0.55f else 1f),
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverImage(track.cover, Modifier.size(54.dp), cornerDp = 14)
-        Spacer(Modifier.width(13.dp))
+        CoverImage(track.cover, Modifier.size(44.dp), cornerDp = 8)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    track.title,
+                    fontSize = 15.sp, lineHeight = 20.sp,
+                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                    color = when {
+                        isCurrent -> accent
+                        !track.playable -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (track.source != Source.NETEASE && track.source != Source.LOCAL) {
+                    Spacer(Modifier.width(8.dp)); SourceBadge(track.source)
+                }
+                if (track.fee == 1 && track.playable && track.source == Source.NETEASE) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "VIP", color = accent, fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold, lineHeight = 16.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(4.dp))
+                            .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 4.dp),
+                    )
+                }
+                if (!track.playable) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "不可播", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(4.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 6.dp),
+                    )
+                }
+            }
             Text(
-                track.title,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isCurrent) Rose else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(3.dp))
-            val sub = listOf(track.artist, track.album)
-                .filter { it.isNotEmpty() }.joinToString(" · ") +
-                if (track.reason.isNotEmpty()) " · ${track.reason}" else ""
-            Text(
-                sub,
-                fontSize = 12.5.sp,
+                listOf(track.artist, track.album).filter { it.isNotEmpty() }
+                    .joinToString(" · ") +
+                    if (!track.playable && track.reason.isNotEmpty()) " · ${track.reason}" else "",
+                fontSize = 13.sp, lineHeight = 18.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(8.dp))
-        if (!hideMeta) Column(horizontalAlignment = Alignment.End) {
-            SourceBadge(track.source)
-            if (track.durationSec > 0) {
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    fmtTime(track.durationSec.toLong()),
-                    fontSize = 11.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (!hideMeta && track.durationSec > 0 && onHeart == null && onMenu == null) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                fmtTime(track.durationSec.toLong()), fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (onHeart != null) {
+            IconButton(onClick = onHeart, modifier = Modifier.size(width = 40.dp, height = 44.dp)) {
+                Icon(
+                    if (hearted) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = if (hearted) "取消红心" else "红心",
+                    tint = if (hearted) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.size(19.dp),
                 )
             }
         }
-        if (onAddNext != null && track.playable) {
+        if (onMenu != null) {
+            IconButton(onClick = onMenu, modifier = Modifier.size(width = 40.dp, height = 44.dp)) {
+                Icon(
+                    Icons.Filled.MoreHoriz, contentDescription = "更多操作",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        if (onAddNext != null && track.playable && onMenu == null) {
             IconButton(onClick = onAddNext, modifier = Modifier.size(36.dp)) {
                 Icon(
                     Icons.Filled.PlaylistAdd, contentDescription = "下一首播放",
@@ -218,18 +261,16 @@ fun TrackRow(
                 )
             }
         }
-        if (onDownload != null && track.source != Source.LOCAL) {
+        if (onDownload != null && track.source != Source.LOCAL && onMenu == null) {
             when {
                 downloadProgress != null -> Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
                         progress = { if (downloadProgress < 0) 0f else downloadProgress },
-                        modifier = Modifier.size(20.dp),
-                        color = Rose,
-                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(20.dp), color = accent, strokeWidth = 2.dp,
                     )
                 }
                 isDownloaded -> Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.CheckCircle, contentDescription = "已下载", tint = Rose, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.CheckCircle, contentDescription = "已下载", tint = accent, modifier = Modifier.size(20.dp))
                 }
                 track.playable -> IconButton(onClick = onDownload, modifier = Modifier.size(36.dp)) {
                     Icon(
@@ -241,6 +282,14 @@ fun TrackRow(
             }
         }
     }
+    // hairline
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp)
+            .background(
+                if (dark) Color.White.copy(alpha = 0.065f)
+                else Color(0xFF17181C).copy(alpha = 0.07f)
+            )
+    )
 }
 
 /**
@@ -260,7 +309,7 @@ fun Vinyl(
             while (true) {
                 rotation.animateTo(
                     rotation.value + 360f,
-                    animationSpec = tween(14_000, easing = LinearEasing),
+                    animationSpec = tween(16_000, easing = LinearEasing),
                 )
             }
         }
@@ -303,7 +352,7 @@ fun Vinyl(
                 .clip(CircleShape)
                 .background(
                     Brush.radialGradient(
-                        listOf(Color(0xFF241A26), Color(0xFF141017)),
+                        listOf(Color(0xFF17181C), Color(0xFF101116)),
                     )
                 )
                 .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
@@ -317,9 +366,9 @@ fun Vinyl(
                 )
             }
             Box(
-                Modifier.fillMaxSize(0.58f).clip(CircleShape)
+                Modifier.fillMaxSize(0.62f).clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(2.dp, Rose.copy(alpha = 0.7f), CircleShape),
+                    .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 val hasCover = coverModel is File ||
@@ -406,11 +455,11 @@ fun SnowOverlay(enabled: Boolean, modifier: Modifier = Modifier) {
         }
     }
     val glows = remember {
-        List(16) { i ->
+        List(14) { i ->
             Glow(
                 Random.nextFloat(), Random.nextFloat(),
                 5f + Random.nextFloat() * 13f,
-                warm = i % 3 != 0,
+                warm = true,
                 phase = Random.nextFloat() * 6.28f,
             )
         }
@@ -442,11 +491,11 @@ fun SnowOverlay(enabled: Boolean, modifier: Modifier = Modifier) {
     }
     val dark = MaterialTheme.colorScheme.background == InkBg
     val flakeColor = if (dark) Color.White.copy(alpha = 0.55f)
-        else Color(0xFF8FA3B8).copy(alpha = 0.38f)
+        else Color(0xFF9FB2C9).copy(alpha = 0.45f)
     Canvas(modifier.fillMaxSize()) {
         @Suppress("UNUSED_EXPRESSION") frame // 触发重绘
         glows.forEach { g ->
-            val base = if (g.warm) Color(0xFFFFB25E) else Rose
+            val base = Color(0xFFF2B15C)
             drawCircle(
                 brush = Brush.radialGradient(
                     listOf(base.copy(alpha = if (dark) 0.16f else 0.13f), Color.Transparent),
@@ -476,18 +525,14 @@ fun SnowOverlay(enabled: Boolean, modifier: Modifier = Modifier) {
 
 /** 按时段问候词（慕容作息偏晚，深夜不说早安）。首页大标题「Hi，晚上好」用这个。 */
 fun greetingWord(now: Calendar = Calendar.getInstance()): String =
-    when (now.get(Calendar.HOUR_OF_DAY)) {
-        in 5..10 -> "早上好"
-        in 11..13 -> "中午好"
+    when (val h = now.get(Calendar.HOUR_OF_DAY)) {
+        in 23..23, in 0..4 -> "夜深了"
+        in 5..8 -> "早上好"
+        in 9..11 -> "上午好"
+        in 12..13 -> "中午好"
         in 14..17 -> "下午好"
-        in 18..22 -> "晚上好"
-        else -> "夜深了"
+        else -> "晚上好"
     }
-
-fun greetingText(nickname: String?): String {
-    val base = greetingWord()
-    return if (nickname.isNullOrEmpty()) base else "$base，$nickname"
-}
 
 /** 首页日期行：「12月20日 星期日 · 昵称」（未登录昵称处显示「听雪」）。 */
 fun dateLine(nickname: String?, now: Calendar = Calendar.getInstance()): String {
@@ -495,86 +540,79 @@ fun dateLine(nickname: String?, now: Calendar = Calendar.getInstance()): String 
     val m = now.get(Calendar.MONTH) + 1
     val d = now.get(Calendar.DAY_OF_MONTH)
     val w = week[now.get(Calendar.DAY_OF_WEEK) - 1]
-    val name = nickname?.takeIf { it.isNotEmpty() } ?: "听雪"
+    val name = nickname?.takeIf { it.isNotEmpty() } ?: "扫码同步你的歌单"
     return "${m}月${d}日 $w · $name"
 }
 
 data class FestivalCards(
-    val winterDiff: Int,      // 距冬至天数（12/20 -> 2，冬至当天 0，之后为负）
-    val christmasDiff: Int,   // 距圣诞天数（12/20 -> 5）
+    val winterDiff: Int,
+    val christmasDiff: Int,
     val showDual: Boolean,
     val winterTitle: String,
     val winterSub: String,
     val christmasTitle: String,
     val christmasSub: String,
+    val todayGreeting: String? = null,
+    val todaySub: String? = null,
+    val countdown: String? = null,
+    val showChristmasCard: Boolean = false,
 )
 
 /**
- * 双节倒计时（日期已核对）：
- *  - 2026 年冬至是北京时间 12 月 22 日 04:50（不是 12 月 21 日）
- *  - 平安夜 12 月 24 日、圣诞节 12 月 25 日
- * 冬至卡用「葡萄成熟时」说法：距 12/22 动态算天数（12/20 = 还有 2 天），
- * 当天「葡萄成熟了」，之后「葡萄已经成熟啦」；圣诞卡保留倒计时。
- * 其它年份冬至日近似取 12/22（2026 年为确切日期）。
+ * 节日文案照空间版 festivalInfo，冬至日期修正：2026 年冬至 12 月 22 日
+ * （空间源码表里 2026 写 21 是错的，不抄）。平安夜 12/24、圣诞 12/25。
+ * 倒计时只列 31 天内还没到的；12/1–25 显示圣诞歌单卡。
  */
 fun festivalCards(now: Calendar = Calendar.getInstance()): FestivalCards {
     val year = now.get(Calendar.YEAR)
     val today = LocalDate.of(year, now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH))
-    // 用 LocalDate 算整天差，避免毫秒除法截断/夏令时导致倒计时差一天
     fun daysUntil(target: LocalDate) = ChronoUnit.DAYS.between(today, target).toInt()
-
-    val winterDay = 22 // 2026 冬至 12/22 04:50（北京时间）
-    var winter = LocalDate.of(year, 12, winterDay)
-    var christmas = LocalDate.of(year, 12, 25)
-    // 过了圣诞一周后，倒计时切到下一年
-    if (daysUntil(christmas) < -7) {
-        winter = LocalDate.of(year + 1, 12, winterDay)
-        christmas = LocalDate.of(year + 1, 12, 25)
-    }
+    val solsticeDay = mapOf(
+        2024 to 21, 2025 to 21, 2026 to 22, 2027 to 22, 2028 to 21, 2029 to 21, 2030 to 21,
+    )[year] ?: 21
+    val winter = LocalDate.of(year, 12, solsticeDay)
+    val christmas = LocalDate.of(year, 12, 25)
     val winterDiff = daysUntil(winter)
     val christmasDiff = daysUntil(christmas)
-
-    val winterTitle: String
-    val winterSub: String
+    val m = now.get(Calendar.MONTH) + 1
+    val d = now.get(Calendar.DAY_OF_MONTH)
+    var todayGreeting: String? = null
+    var todaySub: String? = null
     when {
-        winterDiff > 0 -> {
-            winterTitle = "葡萄成熟时还有 $winterDiff 天"
-            winterSub = "冬至 · 12月22日" +
-                (if (winter.year == 2026) " 04:50" else "") +
-                " · 冬至大如年，听首暖的"
+        m == 12 && d == solsticeDay -> {
+            todayGreeting = "冬至安康"; todaySub = "冬至大过年，记得吃汤圆，今晚听点暖的"
         }
-        winterDiff == 0 -> {
-            winterTitle = "今天冬至，葡萄成熟时"
-            winterSub = "冬至大如年，记得吃点暖的"
+        m == 12 && d == 24 -> {
+            todayGreeting = "平安夜快乐"; todaySub = "苹果和歌都备好了，今晚慢慢听"
         }
-        else -> {
-            winterTitle = "葡萄已经成熟啦"
-            winterSub = "冬至已过，雪落有声"
+        m == 12 && d == 25 -> {
+            todayGreeting = "圣诞快乐"; todaySub = "Merry Christmas，今天的歌单全是圣诞味"
         }
     }
-    val christmasTitle: String
-    val christmasSub: String
-    when {
-        christmasDiff > 1 -> {
-            christmasTitle = "距圣诞节还有 $christmasDiff 天"
-            christmasSub = "平安夜 12月24日 · 圣诞 12月25日"
-        }
-        christmasDiff == 1 -> {
-            christmasTitle = "今晚平安夜"
-            christmasSub = "平安夜 12月24日 · 明天圣诞，愿你平安"
-        }
-        christmasDiff == 0 -> {
-            christmasTitle = "圣诞快乐"
-            christmasSub = "雪落有声，歌声最清楚"
-        }
-        else -> {
-            christmasTitle = "圣诞快乐"
-            christmasSub = "节日刚过，余温还在"
-        }
-    }
-    // 临近双节（31 天内）或节日刚过时展示双卡，其余时间不硬凑倒计时
-    val showDual = winterDiff in -7..31 || christmasDiff in -7..31
-    return FestivalCards(winterDiff, christmasDiff, showDual, winterTitle, winterSub, christmasTitle, christmasSub)
+    val parts = mutableListOf<String>()
+    if (winterDiff in 1..31) parts += "距冬至还有 $winterDiff 天"
+    if (christmasDiff in 1..31) parts += "距圣诞还有 $christmasDiff 天"
+    return FestivalCards(
+        winterDiff = winterDiff,
+        christmasDiff = christmasDiff,
+        showDual = parts.isNotEmpty() || todayGreeting != null,
+        winterTitle = when {
+            winterDiff > 0 -> "距冬至还有 $winterDiff 天"
+            winterDiff == 0 -> "冬至安康"
+            else -> "冬至已过"
+        },
+        winterSub = todaySub ?: "",
+        christmasTitle = when {
+            christmasDiff > 0 -> "距圣诞还有 $christmasDiff 天"
+            christmasDiff == 0 -> "圣诞快乐"
+            else -> "圣诞已过"
+        },
+        christmasSub = "",
+        todayGreeting = todayGreeting,
+        todaySub = todaySub,
+        countdown = if (todayGreeting != null) null else parts.joinToString(" · ").ifEmpty { null },
+        showChristmasCard = m == 12 && d <= 25,
+    )
 }
 
 // ---------------- 空间版共享小组件 ----------------
@@ -670,8 +708,8 @@ fun AvatarCircle(
 @Composable
 fun SnowflakeMark(modifier: Modifier = Modifier) {
     val dark = MaterialTheme.colorScheme.background == InkBg
-    val arm = if (dark) Color(0xFFCFE8F5) else Color(0xFF5B8DB8)
-    val branch = if (dark) Color(0xFF9CC4DE) else Color(0xFF8FB8D4)
+    val arm = MaterialTheme.colorScheme.onSurface
+    val branch = MaterialTheme.colorScheme.onSurfaceVariant
     Canvas(modifier) {
         val c = Offset(size.width / 2f, size.height / 2f)
         val r = size.minDimension / 2f
@@ -706,7 +744,7 @@ fun SnowflakeMark(modifier: Modifier = Modifier) {
             drawPath(diamond, arm)
         }
         // 中心白圆 + 玫红描边 + 玫红播放三角
-        drawCircle(Color.White, radius = r * 0.34f, center = c)
+        drawCircle(if (dark) Color(0xFF0F1013) else Color(0xFFF4F4F6), radius = r * 0.34f, center = c)
         drawCircle(Rose, radius = r * 0.34f, center = c, style = Stroke(width = r * 0.045f))
         val tri = Path().apply {
             moveTo(c.x - r * 0.11f, c.y - r * 0.17f)
@@ -752,9 +790,9 @@ fun SnowMark(sizeDp: Int = 48, modifier: Modifier = Modifier, onClick: (() -> Un
 fun frostedGlassModifier(shape: RoundedCornerShape): Modifier {
     val dark = MaterialTheme.colorScheme.background == InkBg
     val surface = MaterialTheme.colorScheme.surface
-    val top = if (dark) surface.copy(alpha = 0.86f) else Color.White.copy(alpha = 0.82f)
-    val bottom = if (dark) surface.copy(alpha = 0.74f) else Color(0xFFFFF4F8).copy(alpha = 0.72f)
-    val edge = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.85f)
+    val top = if (dark) Color(0xFF181A1F).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.94f)
+    val bottom = top
+    val edge = if (dark) Color.White.copy(alpha = 0.10f) else Color(0xFF17181C).copy(alpha = 0.10f)
     return Modifier
         .clip(shape)
         .background(Brush.verticalGradient(listOf(top, bottom)))
@@ -779,26 +817,26 @@ fun SearchPill(
     Row(
         modifier
             .fillMaxWidth()
-            .height(60.dp)
+            .height(48.dp)
             .clickable { focusRequester.requestFocus() }
-            .shadow(if (dark) 0.dp else 6.dp, RoundedCornerShape(30.dp), clip = false)
-            .clip(RoundedCornerShape(30.dp))
+            .shadow(if (dark) 0.dp else 6.dp, RoundedCornerShape(24.dp), clip = false)
+            .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(30.dp))
-            .padding(start = 22.dp, end = if (trailing != null) 8.dp else 22.dp),
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
+            .padding(start = 16.dp, end = if (trailing != null) 4.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             Icons.Filled.Search, contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(23.dp),
+            modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) {
                 Text(
                     placeholder,
-                    fontSize = 15.5.sp,
+                    fontSize = 15.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
@@ -808,7 +846,7 @@ fun SearchPill(
                 onValueChange = onValueChange,
                 singleLine = true,
                 textStyle = TextStyle(
-                    fontSize = 15.5.sp,
+                    fontSize = 15.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                 ),
                 cursorBrush = SolidColor(Rose),
@@ -832,11 +870,11 @@ fun PageHeader(title: String, subtitle: String, avatar: String, onAvatar: () -> 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text(title, fontSize = 28.sp, lineHeight = 33.6.sp, fontWeight = FontWeight(750))
             if (subtitle.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    subtitle, fontSize = 13.5.sp,
+                    subtitle, fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

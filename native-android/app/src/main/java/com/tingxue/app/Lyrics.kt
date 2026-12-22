@@ -8,7 +8,20 @@ import org.json.JSONArray
  * lrc 行: [mm:ss.xx]文本；头部 JSON 行 {"t":..,"c":[{"tx":..}]} 作普通行保留。
  */
 object LyricsParser {
-    fun parse(yrc: String, lrc: String): List<LyricLine> {
+    /** 与空间版一致：yrc/lrc + tlyric 翻译按时间戳（±0.5s 内最近）合并。 */
+    fun parse(yrc: String, lrc: String, tlyric: String = ""): List<LyricLine> {
+        val base = parseBase(yrc, lrc)
+        if (tlyric.isBlank() || base.isEmpty()) return base
+        val trans = parseBase("", tlyric)
+        if (trans.isEmpty()) return base
+        return base.map { line ->
+            val hit = trans.minByOrNull { kotlin.math.abs(it.startSec - line.startSec) }
+            if (hit != null && kotlin.math.abs(hit.startSec - line.startSec) <= 0.5f &&
+                hit.text != line.text) line.copy(trans = hit.text) else line
+        }
+    }
+
+    private fun parseBase(yrc: String, lrc: String): List<LyricLine> {
         if (yrc.isNotEmpty() && Regex("""\[\d+,\d+\]\(""").containsMatchIn(yrc)) {
             val lines = mutableListOf<LyricLine>()
             for (raw in yrc.split('\n')) {

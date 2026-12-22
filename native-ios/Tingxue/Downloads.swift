@@ -12,6 +12,7 @@ struct DownloadedItem: Codable, Identifiable {
     var coverFile: String?    // 同目录封面文件名
     var yrc: String
     var lrc: String
+    var tlyric: String?
     var size: Int64
     var downloadedAt: Date
     var id: String { track.id }
@@ -127,9 +128,9 @@ final class DownloadStore: ObservableObject {
         }
 
         // 歌词 + 封面一并缓存，离线可用
-        var yrc = "", lrc = ""
+        var yrc = "", lrc = "", tlyric = ""
         if let raw = try? await MusicAPI.fetchLyricsRaw(track) {
-            yrc = raw.yrc; lrc = raw.lrc
+            yrc = raw.yrc; lrc = raw.lrc; tlyric = raw.tlyric
         }
         var coverFile: String? = nil
         if !track.cover.isEmpty, let coverURL = URL(string: track.cover),
@@ -143,7 +144,7 @@ final class DownloadStore: ObservableObject {
         var stored = track
         stored.localFile = "Downloads/\(fileName)"
         items.insert(DownloadedItem(track: stored, fileName: fileName, coverFile: coverFile,
-                                    yrc: yrc, lrc: lrc, size: size, downloadedAt: Date()), at: 0)
+                                    yrc: yrc, lrc: lrc, tlyric: tlyric, size: size, downloadedAt: Date()), at: 0)
         saveIndex()
     }
 

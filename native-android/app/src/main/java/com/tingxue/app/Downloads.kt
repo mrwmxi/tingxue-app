@@ -75,9 +75,9 @@ object Downloads {
                 }
                 // 歌词（网易云 yrc/lrc 原文存本地，离线可看）
                 try {
-                    Api.fetchLyrics(track)?.let { (yrc, lrc) ->
+                    Api.fetchLyrics(track)?.let { d ->
                         File(dir, safeName(track) + ".lyrics.json").writeText(
-                            JSONObject().put("yrc", yrc).put("lrc", lrc).toString()
+                            JSONObject().put("yrc", d.yrc).put("lrc", d.lrc).put("tlyric", d.tlyric).toString()
                         )
                     }
                 } catch (e: Exception) { /* 无歌词不挡下载 */ }
@@ -145,12 +145,12 @@ object Downloads {
     }
 
     /** 离线歌词（下载时存的原文），没有返回 null。 */
-    suspend fun localLyrics(track: Track): Pair<String, String>? = withContext(Dispatchers.IO) {
+    suspend fun localLyrics(track: Track): Api.LyricsData? = withContext(Dispatchers.IO) {
         val f = File(dir, safeName(track) + ".lyrics.json")
         if (!f.exists()) return@withContext null
         try {
             val o = JSONObject(f.readText())
-            o.optString("yrc") to o.optString("lrc")
+            Api.LyricsData(o.optString("yrc"), o.optString("lrc"), o.optString("tlyric"))
         } catch (e: Exception) {
             null
         }

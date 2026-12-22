@@ -1,25 +1,94 @@
 import SwiftUI
 
+// 导航与外壳对齐 App.tsx：移动端底栏 首页/搜索/歌单/收藏/设置（h56、
+// glass-bar 圆角 22、mx12 mb8、图标 22、字 11、选中 accent + 底部圆点），
+// PlayerBar 常驻（h64、圆角 22、封面 44/10、播放键 44、进度线 3px）。
+// 主题默认跟随系统（xy-theme=auto），氛围三开关，音质，音乐源开关，
+// 慕容的收藏与最近播放本地持久化（空间版在服务端/localStorage）。
+
+enum Route: Equatable {
+    case playlist(PlaylistInfo)
+    case artist(id: Int64, name: String)
+    case album(id: Int64, name: String)
+    case recommend
+    case record
+    case recent
+    case similar(Track)
+    case christmas
+    case collection
+    case local
+}
+
 @MainActor
 final class AppState: ObservableObject {
     @Published var theme: AppTheme {
-        didSet { UserDefaults.standard.set(theme.rawValue, forKey: "tx-theme-v2") }
+        didSet { UserDefaults.standard.set(theme.rawValue, forKey: "xy-theme") }
     }
     @Published var snowOn: Bool {
-        didSet { UserDefaults.standard.set(snowOn, forKey: "tx-snow") }
+        didSet { UserDefaults.standard.set(snowOn, forKey: "xy-snow") }
     }
     @Published var vinylOn: Bool {
-        didSet { UserDefaults.standard.set(vinylOn, forKey: "tx-vinyl") }
+        didSet { UserDefaults.standard.set(vinylOn, forKey: "xy-vinyl") }
     }
+    @Published var glowOn: Bool {
+        didSet { UserDefaults.standard.set(glowOn, forKey: "xy-glow") }
+    }
+    @Published var br: Int {
+        didSet {
+            UserDefaults.standard.set(br, forKey: "ncm-br")
+            player?.br = br
+        }
+    }
+    @Published var enabledSources: [String] {
+        didSet { UserDefaults.standard.set(enabledSources, forKey: "xy-sources") }
+    }
+    @Published var collection: [Track] = []
+    @Published var recent: [Track] = []
+    @Published var tab: Tab = .home
+    @Published var route: Route? = nil
+    @Published var searchSeed: String = ""
+    @Published var menuTrack: Track? = nil
+    @Published var menuPlaylistId: Int64? = nil
+    @Published var menuPlaylistMine: Bool = false
+    @Published var menuOnRemoved: (() -> Void)? = nil
+    @Published var commentTrack: Track? = nil
+    @Published var mvTrack: Track? = nil
     @Published var toastMessage: String? = nil
     private var toastTask: Task<Void, Never>?
 
+    weak var auth: AuthStore?
+    weak var player: Player?
+
     init() {
         let d = UserDefaults.standard
-        // 空间版复刻：默认浅色（新键，老的跟随系统/深色不带过来），设置里可切深色/跟随系统
-        theme = AppTheme(rawValue: d.string(forKey: "tx-theme-v2") ?? "") ?? .light
-        snowOn = d.object(forKey: "tx-snow") as? Bool ?? true
-        vinylOn = d.object(forKey: "tx-vinyl") as? Bool ?? true
+        theme = AppTheme(rawValue: d.string(forKey: "xy-theme") ?? "") ?? .system
+        snowOn = d.object(forKey: "xy-snow") as? Bool ?? true
+        vinylOn = d.object(forKey: "xy-vinyl") as? Bool ?? true
+        glowOn = d.object(forKey: "xy-glow") as? Bool ?? true
+        let savedBr = d.integer(forKey: "ncm-br")
+        br = savedBr > 0 ? savedBr : 320000
+        let savedSources = d.stringArray(forKey: "xy-sources") ?? []
+        let valid = SourceInfo.all.map { $0.id }.filter { savedSources.contains($0) }
+        enabledSources = valid.isEmpty ? SourceInfo.all.map { $0.id } : valid
+        loadCollection()
+        if let raw = d.data(forKey: "xy-recent"),
+           let saved = try? JSONDecoder().decode([Track].self, from: raw) {
+            recent = saved
+        }
+    }
+
+    func go(_ route: Route?) {
+        self.route = route
+    }
+
+    func openTab(_ tab: Tab) {
+        self.tab = tab
+        route = nil
+    }
+
+    func openSearch(_ keyword: String = "") {
+        searchSeed = keyword
+        openTab(.search)
     }
 
     nonisolated func toast(_ message: String) {
@@ -30,8 +99,162 @@ final class AppState: ObservableObject {
         toastMessage = message
         toastTask?.cancel()
         toastTask = Task {
-            try? await Task.sleep(nanoseconds: 3_200_000_000)
+            try? await Task.sleep(nanoseconds: 3_600_000_000)
             if !Task.isCancelled { toastMessage = nil }
+        }
+    }
+
+    // MARK: 慕容的收藏（本地；首次种子两首，照 actions.ts ensureSeed）
+
+    private func loadCollection() {
+        let d = UserDefaults.standard
+        if let raw = d.data(forKey: "xy-collection"),
+           let saved = try? JSONDecoder().decode([Track].self, from: raw) {
+            collection = saved
+            return
+        }
+        if d.bool(forKey: "xy-collection-seeded") { return }
+        d.set(true, forKey: "xy-collection-seeded")
+        collection = [
+            Track(id: "netease:4209157", source: "netease", sid: "4209157",
+                  title: "She Is My Sin", artist: "Nightwish",
+                  album: "Tales from the Elvenpath", cover: "", duration: 286.209,
+                  playable: false, reason: "VIP 歌曲，登录后按你的账号权限播放",
+                  artistId: 97516, neteaseAlbumId: 0, mvId: 0, fee: 1),
+            Track(id: "netease:27896335", source: "netease", sid: "27896335",
+                  title: "流星蝴蝶剑背景音乐", artist: "周志华",
+                  album: "", cover: "", duration: 0,
+                  playable: true, reason: "",
+                  artistId: 6661, neteaseAlbumId: 0, mvId: 0, fee: 0),
+        ]
+        saveCollection()
+        Task { await refreshCollectionSeed() }
+    }
+
+    private func refreshCollectionSeed() async {
+        guard let tracks = try? await MusicAPI.songDetail(ids: [4209157, 27896335]),
+              !tracks.isEmpty else { return }
+        collection = tracks
+        saveCollection()
+    }
+
+    private func saveCollection() {
+        if let raw = try? JSONEncoder().encode(collection) {
+            UserDefaults.standard.set(raw, forKey: "xy-collection")
+        }
+    }
+
+    var collectionIds: Set<String> { Set(collection.map { $0.id }) }
+
+    func toggleCollection(_ track: Track) {
+        if collectionIds.contains(track.id) {
+            collection.removeAll { $0.id == track.id }
+            toast("已移出慕容的收藏")
+        } else {
+            collection.append(track)
+            toast("已加入慕容的收藏")
+        }
+        saveCollection()
+    }
+
+    // MARK: 红心/收藏统一入口（照 App.tsx heartToggle/heartedTrack）
+
+    func hearted(_ track: Track) -> Bool {
+        if let auth = auth, auth.isLoggedIn, !track.isExternal, !track.isLocal {
+            return auth.likedIds.contains(track.sid)
+        }
+        return collectionIds.contains(track.id)
+    }
+
+    func heartToggle(_ track: Track) {
+        if track.isLocal { return }
+        if let auth = auth, auth.isLoggedIn, !track.isExternal {
+            Task {
+                do {
+                    toast(try await auth.toggleLike(track))
+                } catch {
+                    toast(error.localizedDescription)
+                }
+            }
+        } else {
+            toggleCollection(track)
+        }
+    }
+
+    func rememberRecent(_ track: Track) {
+        if track.isLocal { return }
+        recent = [track] + recent.filter { $0.id != track.id }
+        recent = Array(recent.prefix(30))
+        if let raw = try? JSONEncoder().encode(recent) {
+            UserDefaults.standard.set(raw, forKey: "xy-recent")
+        }
+    }
+
+    func openMenu(_ track: Track, playlistId: Int64? = nil,
+                  playlistMine: Bool = false, onRemoved: (() -> Void)? = nil) {
+        menuPlaylistId = playlistId
+        menuPlaylistMine = playlistMine
+        menuOnRemoved = onRemoved
+        menuTrack = track
+    }
+
+    // MARK: 私人 FM / 心动模式（照 App.tsx startFm/startIntelligence）
+
+    func startFm() {
+        guard let auth = auth, auth.isLoggedIn else {
+            toast("私人 FM 要先扫码登录")
+            openTab(.settings)
+            return
+        }
+        toast("正在打开私人 FM…")
+        Task {
+            do {
+                let tracks = try await MusicAPI.personalFm()
+                if tracks.isEmpty {
+                    toast("私人 FM 暂时没返回歌曲，稍后再试")
+                    return
+                }
+                player?.playQueue(tracks, start: 0)
+                player?.fmMode = true
+                toast("私人 FM 已开始，不喜欢的歌在菜单里点「不感兴趣」")
+            } catch {
+                toast(error.localizedDescription.isEmpty
+                      ? "私人 FM 打开失败" : error.localizedDescription)
+            }
+        }
+    }
+
+    func startIntelligence(seed: Track? = nil) {
+        guard let auth = auth, auth.isLoggedIn else {
+            toast("心动模式要先扫码登录")
+            return
+        }
+        toast("正在生成心动模式…")
+        Task {
+            do {
+                let playlists = try await MusicAPI.myPlaylistsAll()
+                guard let likedId = playlists.first?.id, likedId > 0 else {
+                    toast("心动模式要先扫码登录")
+                    return
+                }
+                var seedTrack = seed
+                if seedTrack == nil {
+                    let page = try await MusicAPI.playlistDetail(
+                        id: likedId, offset: 0, limit: 1)
+                    seedTrack = page.tracks.first
+                }
+                guard let seed = seedTrack else {
+                    toast("我喜欢的音乐是空的，先红心几首歌")
+                    return
+                }
+                let tracks = try await MusicAPI.intelligence(
+                    songId: seed.neteaseId, playlistId: likedId)
+                player?.playQueue([seed] + tracks.filter { $0.id != seed.id }, start: 0)
+                toast("心动模式 · 从《\(seed.title)》出发")
+            } catch {
+                toast(error.localizedDescription.isEmpty
+                      ? "心动模式生成失败" : error.localizedDescription)
+            }
         }
     }
 }
@@ -54,14 +277,30 @@ struct TingxueApp: App {
                 .tint(.rose)
                 .onAppear {
                     player.downloads = downloads
+                    player.br = app.br
                     player.onError = { [weak app] msg in app?.toast(msg) }
+                    player.onPlayed = { [weak app] track in app?.rememberRecent(track) }
+                    app.auth = auth
+                    app.player = player
+                    if player.current != nil,
+                       UserDefaults.standard.bool(forKey: "xy-was-playing"),
+                       let cur = player.current {
+                        UserDefaults.standard.set(false, forKey: "xy-was-playing")
+                        app.toast("上次播到《\(cur.title)》，点播放从刚才的地方继续")
+                    }
+                    Task {
+                        if auth.isLoggedIn {
+                            if auth.profile == nil {
+                                auth.profile = try? await MusicAPI.fetchProfile()
+                            }
+                            await auth.refreshLiked()
+                        }
+                    }
                 }
         }
     }
 }
 
-// 底部 Tab（空间版）：首页/搜索/歌单/收藏/设置
-// 旧「下载」并入收藏，旧「我的」（登录/自检/主题）并入设置，功能不丢
 enum Tab: String, CaseIterable {
     case home, search, library, favorites, settings
     var title: String {
@@ -79,7 +318,7 @@ enum Tab: String, CaseIterable {
         case .search: return "magnifyingglass"
         case .library: return "record.circle"
         case .favorites: return "heart"
-        case .settings: return "sun.max"
+        case .settings: return "gearshape"
         }
     }
 }
@@ -90,47 +329,28 @@ struct RootView: View {
     @EnvironmentObject var downloads: DownloadStore
     @EnvironmentObject var auth: AuthStore
     @Environment(\.colorScheme) var scheme
-    @State private var tab: Tab = .home
     @State private var showNowPlaying = false
     @State private var nowPlayingLyrics = false
     @State private var showQueue = false
-    @State private var searchSeed = ""
 
     private var pal: TXPalette { TXPalette.resolve(scheme) }
 
     var body: some View {
         ZStack {
             pal.bg.ignoresSafeArea()
-            Group {
-                switch tab {
-                case .home:
-                    HomeView(onSearch: { kw in
-                        searchSeed = kw
-                        tab = .search
-                    }, onOpenTab: { tab = $0 })
-                case .search: SearchView(seed: $searchSeed)
-                case .library: LibraryView()
-                case .favorites: FavoritesView(onOpenTab: { tab = $0 })
-                case .settings: SettingsView(onOpenTab: { tab = $0 })
-                }
+            VStack(spacing: 0) {
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                MiniPlayerBar(
+                    onTap: { nowPlayingLyrics = false; showNowPlaying = true },
+                    onLyrics: { nowPlayingLyrics = true; showNowPlaying = true },
+                    onQueue: { showQueue = true })
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+                tabBar
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // 悬浮迷你条 + 胶囊 Tab 占位，列表内容不被挡住
-            .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 10) {
-                    if player.current != nil {
-                        MiniPlayerBar(
-                            onTap: { nowPlayingLyrics = false; showNowPlaying = true },
-                            onLyrics: { nowPlayingLyrics = true; showNowPlaying = true },
-                            onQueue: { showQueue = true })
-                    }
-                    tabBar
-                }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 6)
-                .padding(.top, 4)
-            }
-
             if app.snowOn {
                 SnowOverlay()
                     .allowsHitTesting(false)
@@ -140,15 +360,17 @@ struct RootView: View {
                 VStack {
                     Spacer()
                     Text(msg)
-                        .font(.subheadline)
-                        .padding(.horizontal, 18).padding(.vertical, 10)
-                        .background(pal.surface)
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundColor(pal.text)
-                        .overlay(Capsule().stroke(Color.rose, lineWidth: 1))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(pal.barBg)
+                        .background(.ultraThinMaterial)
                         .clipShape(Capsule())
-                        .shadow(color: pal.cardShadow, radius: 14, y: 4)
+                        .overlay(Capsule().stroke(pal.border, lineWidth: 1))
+                        .shadow(color: Color.black.opacity(0.25), radius: 18, y: 6)
                         .padding(.horizontal, 24)
-                        .padding(.bottom, player.current == nil ? 96 : 182)
+                        .padding(.bottom, 152)
                 }
                 .transition(.opacity)
                 .allowsHitTesting(false)
@@ -156,7 +378,8 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: app.toastMessage)
         .sheet(isPresented: $showNowPlaying) {
-            NowPlayingView(startLyrics: nowPlayingLyrics)
+            NowPlayingView(startLyrics: nowPlayingLyrics,
+                           onClose: { showNowPlaying = false })
                 .id(nowPlayingLyrics)
                 .environmentObject(app)
                 .environmentObject(player)
@@ -168,43 +391,116 @@ struct RootView: View {
                 .environmentObject(player)
                 .environmentObject(downloads)
                 .environmentObject(app)
+                .environmentObject(auth)
+        }
+        .sheet(item: $app.menuTrack) { track in
+            TrackMenuSheet(track: track)
+                .environmentObject(app)
+                .environmentObject(player)
+                .environmentObject(downloads)
+                .environmentObject(auth)
+        }
+        .sheet(item: $app.commentTrack) { track in
+            CommentsSheet(track: track)
+                .environmentObject(app)
+                .environmentObject(auth)
+        }
+        .fullScreenCover(item: $app.mvTrack) { track in
+            MvView(track: track)
+                .environmentObject(app)
+                .environmentObject(player)
         }
     }
 
-    // 底部悬浮白胶囊 Tab：选中玫红 + 红点
+    @ViewBuilder
+    private var content: some View {
+        if let route = app.route {
+            switch route {
+            case .playlist(let playlist):
+                PlaylistDetailView(playlist: playlist)
+            case .artist(let id, let name):
+                ArtistView(artistId: id, name: name)
+            case .album(let id, let name):
+                AlbumView(albumId: id, name: name)
+            case .recommend:
+                RecommendView()
+            case .record:
+                RecordView()
+            case .recent:
+                RecentView()
+            case .similar(let track):
+                SimilarView(track: track)
+            case .christmas:
+                ChristmasView()
+            case .collection:
+                CollectionView()
+            case .local:
+                LocalView()
+            }
+        } else {
+            switch app.tab {
+            case .home: HomeView()
+            case .search: SearchView()
+            case .library: LibraryView()
+            case .favorites: FavoritesView()
+            case .settings: SettingsView()
+            }
+        }
+    }
+
     private var tabBar: some View {
         HStack(spacing: 0) {
             ForEach(Tab.allCases, id: \.self) { t in
+                let active = app.route == nil && app.tab == t
+                    || (t == .home && app.route == .christmas)
+                    || (t == .library && isPlaylistRoute)
+                    || (t == .search && isSearchRoute)
                 Button {
-                    tab = t
+                    app.openTab(t)
                 } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: t.icon)
-                            .font(.system(size: 21, weight: tab == t ? .semibold : .regular))
-                        Text(t.title)
-                            .font(.system(size: 12, weight: tab == t ? .semibold : .regular))
-                        Circle()
-                            .fill(tab == t ? Color.rose : Color.clear)
-                            .frame(width: 5, height: 5)
+                    ZStack(alignment: .bottom) {
+                        VStack(spacing: 4) {
+                            Image(systemName: t.icon)
+                                .font(.system(size: 22, weight: active ? .semibold : .regular))
+                            Text(t.title)
+                                .font(.system(size: 11, weight: .medium))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                        if active {
+                            Circle().fill(pal.accent)
+                                .frame(width: 4, height: 4)
+                                .padding(.bottom, 6)
+                        }
                     }
-                    .foregroundColor(tab == t ? .rose : pal.muted)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
+                    .foregroundColor(active ? pal.accent : pal.dim)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(t.title)
             }
         }
-        .padding(.horizontal, 8)
-        .background(pal.surface.opacity(scheme == .dark ? 0.94 : 0.96))
-        .clipShape(Capsule())
-        .overlay(Capsule().stroke(pal.border, lineWidth: 1))
-        .shadow(color: pal.cardShadow, radius: 18, y: 6)
+        .background(pal.barBg)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(pal.border, lineWidth: 1))
+        .shadow(color: Color.black.opacity(scheme == .dark ? 0.45 : 0.14), radius: 18, y: 6)
+    }
+
+    private var isPlaylistRoute: Bool {
+        if case .playlist = app.route { return true }
+        return false
+    }
+    private var isSearchRoute: Bool {
+        switch app.route {
+        case .artist, .album, .similar: return true
+        default: return false
+        }
     }
 }
 
-// 底部悬浮迷你播放条（空间版）：白毛玻璃大圆角、封面、歌名歌手、玫红大圆播放键、
-// 下一首、「词」按钮、队列按钮带数量角标、底部进度线
+// PlayerBar 移动端（h64 px10 gap2，封面 44 圆角 10，播放键 44，
+// 下一首/词 h44 w36，队列 h44 w40 角标 9px，底部进度线 3px）
 struct MiniPlayerBar: View {
     @EnvironmentObject var player: Player
     @Environment(\.colorScheme) var scheme
@@ -215,97 +511,104 @@ struct MiniPlayerBar: View {
     private var pal: TXPalette { TXPalette.resolve(scheme) }
 
     var body: some View {
-        if let track = player.current {
-            HStack(spacing: 12) {
+        HStack(spacing: 2) {
+            Button { onTap() } label: {
                 HStack(spacing: 12) {
-                    CoverImage(url: track.cover, size: 54, corner: 12)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(track.title)
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(pal.text).lineLimit(1)
-                        Text(track.artist)
-                            .font(.system(size: 13)).foregroundColor(pal.muted).lineLimit(1)
+                    CoverImage(url: player.current?.cover ?? "", size: 44, corner: 10)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(player.current?.title ?? "还没有在播的歌")
+                            .font(TXFont.song).foregroundColor(pal.text).lineLimit(1)
+                        Text(player.current?.artist ?? "点一首歌开始播放")
+                            .font(TXFont.sub).foregroundColor(pal.dim).lineLimit(1)
                     }
+                    Spacer(minLength: 0)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4).padding(.vertical, 4)
                 .contentShape(Rectangle())
-                .onTapGesture { onTap() }
-
-                Button { player.toggle() } label: {
-                    ZStack {
-                        Circle().fill(Color.rose)
-                            .shadow(color: Color.rose.opacity(0.45), radius: 12, y: 4)
-                        if player.isLoading {
-                            ProgressView().tint(.white)
-                        } else {
-                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 22)).foregroundColor(.white)
-                                .offset(x: player.isPlaying ? 0 : 2)
-                        }
-                    }
-                    .frame(width: 56, height: 56)
-                }
-                .buttonStyle(.plain)
-
-                Button { player.next() } label: {
-                    Image(systemName: "forward.end.fill")
-                        .font(.system(size: 19)).foregroundColor(pal.text)
-                        .frame(width: 34, height: 44)
-                }
-                .buttonStyle(.plain)
-
-                Button { onLyrics() } label: {
-                    VStack(spacing: 1) {
-                        Image(systemName: "text.alignleft")
-                            .font(.system(size: 17, weight: .medium))
-                        Text("词").font(.system(size: 11))
-                    }
-                    .foregroundColor(pal.text)
-                    .frame(width: 32, height: 44)
-                }
-                .buttonStyle(.plain)
-
-                Button { onQueue() } label: {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: "list.bullet")
-                            .font(.system(size: 19, weight: .medium))
-                            .foregroundColor(pal.text)
-                            .frame(width: 36, height: 44)
-                        if !player.queue.isEmpty {
-                            Text("\(player.queue.count)")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 5).padding(.vertical, 1)
-                                .background(Color.rose)
-                                .clipShape(Capsule())
-                                .offset(x: 4, y: -2)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
             }
-            .padding(.leading, 12).padding(.trailing, 14)
-            .padding(.vertical, 10)
-            .background(.ultraThinMaterial)
-            .background(pal.surface.opacity(scheme == .dark ? 0.72 : 0.82))
-            .clipShape(RoundedRectangle(cornerRadius: 28))
-            .overlay(RoundedRectangle(cornerRadius: 28).stroke(pal.border, lineWidth: 1))
-            .overlay {
-                // 底部进度线
-                VStack {
-                    Spacer()
-                    GeometryReader { geo in
-                        Capsule().fill(Color.rose)
-                            .frame(width: max(10, geo.size.width * progressFraction), height: 3)
+            .buttonStyle(.plain)
+            .disabled(player.current == nil)
+
+            Button { player.toggle() } label: {
+                ZStack {
+                    Circle().fill(pal.accent)
+                        .shadow(color: pal.accent.opacity(0.38), radius: 10, y: 4)
+                    if player.isLoading {
+                        ProgressView().tint(.white)
+                    } else {
+                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 23)).foregroundColor(.white)
+                            .offset(x: player.isPlaying ? 0 : 2)
                     }
-                    .frame(height: 3)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 3)
-                .allowsHitTesting(false)
+                .frame(width: 44, height: 44)
+                .padding(.horizontal, 6)
             }
-            .shadow(color: pal.cardShadow, radius: 20, y: 8)
+            .buttonStyle(.plain)
+            .disabled(player.current == nil)
+            .opacity(player.current == nil ? 0.35 : 1)
+
+            Button { player.next() } label: {
+                Image(systemName: "forward.end.fill")
+                    .font(.system(size: 23)).foregroundColor(pal.text)
+                    .frame(width: 36, height: 44)
+            }
+            .buttonStyle(.plain)
+            .disabled(player.current == nil)
+            .opacity(player.current == nil ? 0.3 : 1)
+
+            Button { onLyrics() } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "text.alignleft")
+                        .font(.system(size: 19, weight: .medium))
+                    Text("词").font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundColor(pal.dim)
+                .frame(width: 36, height: 44)
+            }
+            .buttonStyle(.plain)
+            .disabled(player.current == nil)
+            .opacity(player.current == nil ? 0.3 : 1)
+
+            Button { onQueue() } label: {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: "list.bullet")
+                        .font(.system(size: 21, weight: .medium))
+                        .foregroundColor(pal.dim)
+                        .frame(width: 40, height: 44)
+                    if !player.queue.isEmpty {
+                        Text(player.queue.count > 999 ? "999+" : "\(player.queue.count)")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 4)
+                            .frame(height: 14)
+                            .background(pal.accent)
+                            .clipShape(Capsule())
+                            .offset(x: -2, y: 4)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
         }
+        .padding(.horizontal, 10)
+        .frame(height: 64)
+        .background(pal.barBg)
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(pal.border, lineWidth: 1))
+        .overlay(alignment: .bottom) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(pal.fill)
+                    Rectangle().fill(pal.accent)
+                        .frame(width: geo.size.width * progressFraction)
+                }
+            }
+            .frame(height: 3)
+            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .allowsHitTesting(false)
+        }
+        .shadow(color: Color.black.opacity(scheme == .dark ? 0.45 : 0.14), radius: 18, y: 6)
     }
 
     private var progressFraction: CGFloat {
@@ -314,21 +617,23 @@ struct MiniPlayerBar: View {
     }
 }
 
-// 封面图：失败时粉底雪花+玫红播放占位（不用单字占位）
+// 封面图：真封面；失败时 placeholder 底 + 音符（照 App.tsx Cover，不用单字占位）
 struct CoverImage: View {
     @Environment(\.colorScheme) var scheme
     var url: String
     var size: CGFloat
-    var corner: CGFloat = 10
+    var corner: CGFloat = 8
 
     var body: some View {
         Group {
-            if !url.isEmpty, let u = URL(string: secureCoverURL(url)) {
+            if !url.isEmpty, let u = URL(string: coverURL(url, size: Int(size * 2))) {
                 AsyncImage(url: u) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()
-                    } else {
+                    } else if phase.error != nil {
                         placeholder
+                    } else {
+                        TXPalette.resolve(scheme).fill
                     }
                 }
             } else {
@@ -343,19 +648,29 @@ struct CoverImage: View {
     private var placeholder: some View {
         let pal = TXPalette.resolve(scheme)
         return ZStack {
-            pal.pinkSoft
-            Image(systemName: "snowflake")
+            pal.placeholder
+            Image(systemName: "music.note")
                 .font(.system(size: size * 0.42))
-                .foregroundColor(Color.rose.opacity(0.55))
-            Image(systemName: "play.fill")
-                .font(.system(size: size * 0.20))
-                .foregroundColor(.rose)
+                .foregroundColor(pal.faint)
         }
     }
 }
 
-// 圆形头像（问候行右侧/顶部中间/设置）：登录后显示真实头像；
-// 未登录或头像加载失败时用粉底雪花标（不用单字占位，也不用封面占位的播放三角）
+// 流式方形封面（歌单网格/播放页）
+struct CoverSquare: View {
+    @Environment(\.colorScheme) var scheme
+    var url: String
+    var corner: CGFloat = 12
+
+    var body: some View {
+        GeometryReader { geo in
+            CoverImage(url: url, size: geo.size.width, corner: corner)
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+}
+
+// 头像：真头像；无头像时 fill 底 + 雪花标（不用单字占位）
 struct AvatarImage: View {
     @Environment(\.colorScheme) var scheme
     var url: String
@@ -363,7 +678,7 @@ struct AvatarImage: View {
 
     var body: some View {
         Group {
-            if !url.isEmpty, let u = URL(string: secureCoverURL(url)) {
+            if !url.isEmpty, let u = URL(string: coverURL(url, size: Int(size * 2))) {
                 AsyncImage(url: u) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()
@@ -377,50 +692,87 @@ struct AvatarImage: View {
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
-        .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.10), radius: 8, y: 3)
     }
 
     private var snowflakeMark: some View {
-        ZStack {
-            TXPalette.resolve(scheme).pinkSoft
-            Image(systemName: "snowflake")
-                .font(.system(size: size * 0.46, weight: .medium))
-                .foregroundColor(.rose)
+        let pal = TXPalette.resolve(scheme)
+        return ZStack {
+            pal.fill
+            BrandMark(size: size * 0.62)
+                .foregroundColor(pal.dim)
         }
     }
 }
 
-// 黑胶唱片（只在播放页）：沟槽 + 中心封面 + 玫红唱片孔，播放旋转、
-// 呼吸光晕、唱针落/抬。首页不再放大黑胶（空间版首页是问候+卡片）
+// 听雪品牌标：六臂雪花线 + 中心玫红播放三角（照 App.tsx BrandMark 几何）
+struct BrandMark: View {
+    @Environment(\.colorScheme) var scheme
+    var size: CGFloat = 26
+    var body: some View {
+        Canvas { ctx, canvasSize in
+            let scale = canvasSize.width / 48
+            ctx.translateBy(x: canvasSize.width / 2, y: canvasSize.height / 2)
+            ctx.scaleBy(x: scale, y: scale)
+            for deg in [0.0, 60, 120, 180, 240, 300] {
+                var c = ctx
+                c.rotate(by: .degrees(deg))
+                var path = Path()
+                path.move(to: CGPoint(x: 0, y: -7.5))
+                path.addLine(to: CGPoint(x: 0, y: -18))
+                path.move(to: CGPoint(x: -4.4, y: -13.8))
+                path.addLine(to: CGPoint(x: 0, y: -9.4))
+                path.addLine(to: CGPoint(x: 4.4, y: -13.8))
+                c.stroke(path, with: .color(TXPalette.resolve(scheme).dim),
+                         style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
+            }
+            var tri = Path()
+            tri.move(to: CGPoint(x: -2.6, y: -4.4))
+            tri.addLine(to: CGPoint(x: 5.2, y: 0))
+            tri.addLine(to: CGPoint(x: -2.6, y: 4.4))
+            tri.closeSubpath()
+            ctx.fill(tri, with: .color(.rose))
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+// 正在播放均衡器三柱（照 theme.css .eq-bar）
+struct EqBars: View {
+    @Environment(\.colorScheme) var scheme
+    @State private var up = false
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 2.5) {
+            ForEach(0..<3, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(TXPalette.resolve(scheme).accent)
+                    .frame(width: 3, height: 14)
+                    .scaleEffect(y: up ? 1 : 0.35, anchor: .bottom)
+                    .animation(.easeInOut(duration: 0.45)
+                        .repeatForever(autoreverses: true)
+                        .delay(Double(i) * 0.18), value: up)
+            }
+        }
+        .frame(height: 14)
+        .onAppear { up = true }
+    }
+}
+
+// 黑胶唱片（照 FullPlayer：沟槽盘面、中心封面 62%、光泽、唱针 23°/3°、
+// 呼吸光晕由播放页负责；16s 一圈）
 struct VinylView: View {
     var track: Track?
     var playing: Bool
-    var size: CGFloat = 300
-    var showTonearm: Bool = true
+    var size: CGFloat = 342
     @State private var baseAngle: Double = 0
     @State private var spinStart: Date? = nil
-    @State private var breathe = false
 
     var body: some View {
         ZStack {
-            Circle()
-                .fill(Color.rose.opacity(playing ? 0.30 : 0.16))
-                .frame(width: size * 1.06, height: size * 1.06)
-                .blur(radius: 42)
-                .scaleEffect(breathe && playing ? 1.07 : 0.97)
-                .animation(playing
-                           ? .easeInOut(duration: 2.2).repeatForever(autoreverses: true)
-                           : .easeOut(duration: 0.4),
-                           value: breathe)
             disc
-            if showTonearm { tonearm }
+            tonearm
         }
-        .frame(width: size * 1.14, height: size * 1.06)
-        .onAppear {
-            breathe = true
-            if playing { spinStart = Date() }
-        }
+        .frame(width: size, height: size)
+        .onAppear { if playing { spinStart = Date() } }
         .onChange(of: playing) { isPlaying in
             if isPlaying {
                 spinStart = Date()
@@ -439,89 +791,119 @@ struct VinylView: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !playing)) { context in
             ZStack {
                 Circle()
-                    .fill(Color(hex: 0x191219))
+                    .fill(Color(hex: 0x141519))
                     .frame(width: size, height: size)
-                    .shadow(color: .black.opacity(0.45), radius: 24, y: 10)
-                ForEach(0..<9, id: \.self) { i in
+                    .shadow(color: .black.opacity(0.55), radius: 28, y: 14)
+                ForEach(0..<12, id: \.self) { i in
                     Circle()
-                        .stroke(Color.white.opacity(i % 2 == 0 ? 0.07 : 0.035), lineWidth: 1)
-                        .frame(width: size * (0.98 - Double(i) * 0.055),
-                               height: size * (0.98 - Double(i) * 0.055))
+                        .stroke(Color.white.opacity(i % 2 == 0 ? 0.05 : 0.025), lineWidth: 1)
+                        .frame(width: size * (0.98 - Double(i) * 0.035),
+                               height: size * (0.98 - Double(i) * 0.035))
                 }
-                CoverImage(url: track?.cover ?? "", size: size * 0.46, corner: size * 0.23)
+                CoverImage(url: track?.cover ?? "", size: size * 0.62, corner: size * 0.31)
+                    .overlay(Circle().stroke(Color.white.opacity(0.15), lineWidth: 1))
                 Circle()
-                    .fill(Color(hex: 0x141017))
-                    .frame(width: size * 0.075, height: size * 0.075)
-                Circle()
-                    .stroke(Color.rose, lineWidth: 2)
-                    .frame(width: size * 0.075, height: size * 0.075)
+                    .fill(Color(hex: 0x0C0D10))
+                    .frame(width: size * 0.032, height: size * 0.032)
+                    .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 2))
             }
             .rotationEffect(.degrees(currentAngle(at: context.date)))
+            // 固定光泽不随盘转
+            .overlay {
+                Circle()
+                    .fill(LinearGradient(
+                        colors: [Color.white.opacity(0.13), Color.clear,
+                                 Color.clear, Color.white.opacity(0.09), Color.clear],
+                        startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: size, height: size)
+                    .allowsHitTesting(false)
+            }
         }
     }
 
     private var tonearm: some View {
         ZStack {
             Capsule()
-                .fill(LinearGradient(colors: [Color(hex: 0xD8CCD4), Color(hex: 0x8E7E8A)],
+                .fill(LinearGradient(colors: [Color(hex: 0xE4E4E7), Color(hex: 0x71717A)],
                                      startPoint: .top, endPoint: .bottom))
-                .frame(width: 7, height: size * 0.46)
-                .offset(y: size * 0.20)
+                .frame(width: 5, height: size * 0.46)
+                .offset(y: size * 0.23)
             Circle()
-                .fill(Color(hex: 0x2A2030))
-                .overlay(Circle().stroke(Color.rose, lineWidth: 2))
-                .frame(width: 30, height: 30)
-            Circle()
-                .fill(Color.rose)
-                .frame(width: 8, height: 8)
-                .offset(y: size * 0.43)
+                .fill(LinearGradient(colors: [Color(hex: 0xF4F4F5), Color(hex: 0x52525B)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: 26, height: 26)
+                .overlay(Circle().fill(Color(hex: 0x3F3F46)).frame(width: 8, height: 8))
+            ZStack {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color(hex: 0x3F3F46))
+                    .frame(width: 13, height: 36)
+                Circle().fill(Color(hex: 0xE0483E)).frame(width: 6, height: 6)
+                    .offset(y: 12)
+            }
+            .rotationEffect(.degrees(-26))
+            .offset(x: -4, y: size * 0.48)
         }
-        .rotationEffect(.degrees(playing ? 24 : 2), anchor: .center)
-        .offset(x: size * 0.40, y: -size * 0.34)
-        .animation(.easeInOut(duration: 0.7), value: playing)
+        .rotationEffect(.degrees(playing ? 23 : 3), anchor: .center)
+        .offset(x: size * 0.42, y: -size * 0.46)
+        .animation(.easeInOut(duration: 0.9), value: playing)
         .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
+        .allowsHitTesting(false)
     }
 
     private func currentAngle(at date: Date) -> Double {
         guard playing, let start = spinStart else { return baseAngle }
-        return baseAngle + date.timeIntervalSince(start) * 36
+        return baseAngle + date.timeIntervalSince(start) * (360.0 / 16.0)
     }
 }
 
-// 细雪 + 暖光点缀：小雪粒慢落，少量暖橙光点；浅色更淡
+// 细雪 + 暖光点（照 App.tsx Snowfall：雪粒 36–80、暖点 14、浅色更淡）
 struct SnowOverlay: View {
     @Environment(\.colorScheme) var scheme
     private struct Flake {
-        var x: Double; var speed: Double; var radius: Double; var phase: Double; var offset: Double; var warm: Bool
+        var x: Double; var speed: Double; var radius: Double
+        var phase: Double; var offset: Double; var alpha: Double
     }
-    private let flakes: [Flake] = (0..<70).map { i in
+    private let flakes: [Flake] = (0..<64).map { i in
         var seed = UInt64(i &* 2654435761 &+ 97)
         func rand() -> Double {
             seed = seed &* 6364136223846793005 &+ 1442695040888963407
             return Double((seed >> 33) % 10000) / 10000.0
         }
-        return Flake(x: rand(), speed: 14 + rand() * 34, radius: 0.8 + rand() * 1.9,
-                     phase: rand() * 6.28, offset: rand(), warm: i % 7 == 0)
+        return Flake(x: rand(), speed: 14 + rand() * 30, radius: 0.8 + rand() * 2.1,
+                     phase: rand() * 6.28, offset: rand(), alpha: 0.25 + rand() * 0.55)
+    }
+    private let dots: [(Double, Double, Double, Double)] = (0..<14).map { i in
+        var seed = UInt64(i &* 40503 &+ 12345)
+        func rand() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double((seed >> 33) % 10000) / 10000.0
+        }
+        return (rand(), rand() * 0.75, 1.4 + rand() * 2.6, rand() * 6.28)
     }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
             Canvas { ctx, size in
                 let t = context.date.timeIntervalSinceReferenceDate
+                let dark = scheme == .dark
+                for dot in dots {
+                    let tw = 0.35 + 0.65 * (0.5 + 0.5 * sin(t * 0.9 + dot.3))
+                    let r = dot.2 * 3.4
+                    let rect = CGRect(x: dot.0 * size.width - r,
+                                      y: dot.1 * size.height - r,
+                                      width: r * 2, height: r * 2)
+                    ctx.fill(Path(ellipseIn: rect),
+                             with: .color(Color(hex: 0xF2B15C)
+                                 .opacity((dark ? 0.20 : 0.09) * tw)))
+                }
                 for f in flakes {
                     let y = (f.offset * size.height + t * f.speed)
-                        .truncatingRemainder(dividingBy: size.height + 12) - 6
-                    let x = f.x * size.width + sin(t * 0.6 + f.phase) * 12
-                    let r = f.warm ? f.radius * 1.7 : f.radius
-                    let rect = CGRect(x: x, y: y, width: r * 2, height: r * 2)
-                    let color: Color
-                    if f.warm {
-                        color = Color(hex: 0xF5B26B).opacity(scheme == .dark ? 0.50 : 0.42)
-                    } else {
-                        color = (scheme == .dark ? Color.white : Color(hex: 0xB9A6B4))
-                            .opacity(scheme == .dark ? 0.60 : 0.38)
-                    }
-                    ctx.fill(Path(ellipseIn: rect), with: .color(color))
+                        .truncatingRemainder(dividingBy: size.height + 8) - 4
+                    let x = f.x * size.width + sin(t * 0.9 + f.phase) * 6
+                    let rect = CGRect(x: x, y: y, width: f.radius * 2, height: f.radius * 2)
+                    let color = dark ? Color.white : Color(hex: 0x9FB2C9)
+                    ctx.fill(Path(ellipseIn: rect),
+                             with: .color(color.opacity(f.alpha * (dark ? 0.85 : 0.7))))
                 }
             }
         }

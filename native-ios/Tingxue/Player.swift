@@ -11,8 +11,8 @@ enum PlayMode: String, CaseIterable {
     case sequence, shuffle, repeatOne
     var label: String {
         switch self {
-        case .sequence: return "顺序"
-        case .shuffle: return "随机"
+        case .sequence: return "顺序播放"
+        case .shuffle: return "随机播放"
         case .repeatOne: return "单曲循环"
         }
     }
@@ -36,6 +36,22 @@ final class Player: ObservableObject {
     @Published var duration: Double = 0
     @Published var lyrics: [LyricLine] = []
     @Published var lyricsLoading: Bool = false
+    @Published var lyricsError: String? = nil
+    @Published var rate: Double = 1 {
+        didSet {
+            UserDefaults.standard.set(rate, forKey: "xy-rate")
+            avPlayer.rate = isPlaying ? Float(rate) : avPlayer.rate
+        }
+    }
+    @Published var sleepEnd: Date? = nil
+    @Published var sleepAfterTrack: Bool = false
+    var br: Int = 320000  // 播放音质（AppState 注入，照空间版 ncm-br）
+    var onPlayed: ((Track) -> Void)?  // 最近播放记录（AppState）
+    var fmMode = false
+    private var fmRefilling = false
+    private var sleepTimer: Timer?
+    private var resumeAt: Double?
+    private var persistAt = Date.distantPast
 
     var onError: ((String) -> Void)?
     weak var downloads: DownloadStore?
@@ -54,6 +70,24 @@ final class Player: ObservableObject {
     private var playToken = 0  // 防快速切歌时旧解析结果串话
 
     init() {
+        // 队列/当前/模式/倍速/进度恢复（照空间版 xy-queue 等，暂停态恢复）
+        let d = UserDefaults.standard
+        if let raw = d.data(forKey: "xy-queue"),
+           let saved = try? JSONDecoder().decode([Track].self, from: raw) {
+            queue = saved.filter { !$0.isLocal }
+        }
+        let savedIndex = d.integer(forKey: "xy-current")
+        index = (savedIndex >= 0 && savedIndex < queue.count) ? savedIndex
+            : (queue.isEmpty ? -1 : 0)
+        if let rawMode = d.string(forKey: "xy-mode"),
+           let savedMode = PlayMode(rawValue: rawMode) {
+            mode = savedMode
+        }
+        let savedRate = d.double(forKey: "xy-rate")
+        rate = savedRate > 0 ? savedRate : 1
+        let savedProgress = d.double(forKey: "xy-progress")
+        resumeAt = savedProgress > 3 ? savedProgress : nil
+        if let cur = current { duration = cur.duration }
         avPlayer.automaticallyWaitsToMinimizeStalling = true
         setupAudioSession()
         setupRemoteCommands()
@@ -62,6 +96,10 @@ final class Player: ObservableObject {
             Task { @MainActor in
                 guard let self = self else { return }
                 self.currentTime = t.seconds.isFinite ? t.seconds : 0
+                if Date().timeIntervalSince(self.persistAt) > 2 {
+                    self.persistAt = Date()
+                    UserDefaults.standard.set(Int(self.currentTime), forKey: "xy-progress")
+                }
                 if let d = self.avPlayer.currentItem?.duration.seconds, d.isFinite, d > 0 {
                     self.duration = d
                 }
@@ -106,32 +144,48 @@ final class Player: ObservableObject {
 
     // MARK: 队列控制
 
-    func playQueue(_ tracks: [Track], start: Int) {
-        let playable = tracks.filter { $0.playable || downloads?.isDownloaded($0) == true }
-        guard !playable.isEmpty else {
-            onError?("这一列没有可播的歌")
-            return
+    func playQueue(_ tracks: [Track], start: Int, shuffle: Bool = false) {
+        guard !tracks.isEmpty else { return }
+        fmMode = false
+        resumeAt = nil
+        var list = tracks
+        var startAt = start
+        if shuffle {
+            list = tracks.shuffled()
+            startAt = 0
+            mode = .shuffle
         }
-        queue = playable
-        index = min(max(0, start), playable.count - 1)
+        queue = list
+        index = min(max(0, startAt), list.count - 1)
         consecutiveFailures = 0
+        persistQueue()
         playCurrent()
     }
 
     func play(track: Track, in list: [Track]) {
-        let playable = list.filter { $0.playable || downloads?.isDownloaded($0) == true }
-        let start = playable.firstIndex(where: { $0.id == track.id }) ?? 0
+        let start = list.firstIndex(where: { $0.id == track.id }) ?? 0
         playQueue(list, start: start)
+    }
+
+    func persistQueue() {
+        let d = UserDefaults.standard
+        if let raw = try? JSONEncoder().encode(queue.filter { !$0.isLocal }) {
+            d.set(raw, forKey: "xy-queue")
+        }
+        d.set(index, forKey: "xy-current")
+        d.set(mode.rawValue, forKey: "xy-mode")
     }
 
     func playCurrent() {
         guard let track = current else { return }
+        persistQueue()
         playToken += 1
         let token = playToken
         isLoading = true
         currentTime = 0
         duration = track.duration
         lyrics = []
+        lyricsError = nil
         loadLyrics(for: track, token: token)
         Task {
             do {
@@ -139,7 +193,7 @@ final class Player: ObservableObject {
                 if let local = downloads?.localFileURL(for: track) {
                     item = AVPlayerItem(url: local)  // 离线优先
                 } else {
-                    let playable = try await MusicAPI.resolvePlayURL(track)
+                    let playable = try await MusicAPI.resolvePlayURL(track, br: br)
                     guard token == playToken else { return }
                     let asset: AVURLAsset
                     if playable.headers.isEmpty {
@@ -154,8 +208,15 @@ final class Player: ObservableObject {
                 observeItem(item, track: track, token: token)
                 avPlayer.replaceCurrentItem(with: item)
                 setupAudioSession()
+                if let at = resumeAt {
+                    resumeAt = nil
+                    avPlayer.seek(to: CMTime(seconds: at, preferredTimescale: 600))
+                    currentTime = at
+                }
                 avPlayer.play()
+                avPlayer.rate = Float(rate)
                 isPlaying = true
+                onPlayed?(track)
                 isLoading = false
                 // 注意：不在这里清连败计数。流地址失效是异步 .failed，
                 // 提前清零会让整列不可播时无限循环跳歌；真正 readyToPlay 时才清（见 observeItem）。
@@ -164,7 +225,7 @@ final class Player: ObservableObject {
                 guard token == playToken else { return }
                 isLoading = false
                 isPlaying = false
-                handleFailure(track: track, message: error.localizedDescription)
+                handleFailure(track: track, message: "《\(track.title)》\(error.localizedDescription)")
             }
         }
     }
@@ -226,6 +287,7 @@ final class Player: ObservableObject {
         }
         setupAudioSession()
         avPlayer.play()
+        avPlayer.rate = Float(rate)
         isPlaying = true
         updateNowPlaying()
     }
@@ -238,10 +300,18 @@ final class Player: ObservableObject {
 
     func next(auto: Bool = false) {
         guard !queue.isEmpty else { return }
+        if auto, sleepAfterTrack {
+            sleepAfterTrack = false
+            pause()
+            onError?("睡眠定时到，这首播完先停了，晚安")
+            return
+        }
+        refillFmIfNeeded()
         if !auto { consecutiveFailures = 0 }  // 手动切歌重新计连败
         if auto, mode == .repeatOne {
             seek(to: 0)
             avPlayer.play()
+            avPlayer.rate = Float(rate)
             isPlaying = true
             updateNowPlaying()
             return
@@ -278,12 +348,57 @@ final class Player: ObservableObject {
         let all = PlayMode.allCases
         let i = all.firstIndex(of: mode) ?? 0
         mode = all[(i + 1) % all.count]
+        persistQueue()
+    }
+
+    func setSleep(minutes: Int) {
+        sleepTimer?.invalidate()
+        sleepTimer = nil
+        if minutes == 0 {
+            sleepEnd = nil
+            sleepAfterTrack = false
+            onError?("睡眠定时已关")
+        } else if minutes == -1 {
+            sleepEnd = nil
+            sleepAfterTrack = true
+            onError?("这首播完就停")
+        } else {
+            sleepAfterTrack = false
+            sleepEnd = Date().addingTimeInterval(Double(minutes) * 60)
+            onError?("\(minutes) 分钟后停止播放")
+            sleepTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self = self, let end = self.sleepEnd else { return }
+                    if Date() >= end {
+                        self.sleepEnd = nil
+                        self.sleepTimer?.invalidate()
+                        self.pause()
+                        self.onError?("睡眠定时到，先停了，晚安")
+                    }
+                }
+            }
+        }
+    }
+
+    private func refillFmIfNeeded() {
+        guard fmMode, !fmRefilling, index >= queue.count - 2 else { return }
+        fmRefilling = true
+        Task {
+            let more = (try? await MusicAPI.personalFm()) ?? []
+            if fmMode, !more.isEmpty {
+                let seen = Set(queue.map { $0.id })
+                queue.append(contentsOf: more.filter { !seen.contains($0.id) })
+                persistQueue()
+            }
+            fmRefilling = false
+        }
     }
 
     func jump(to i: Int) {
         guard i >= 0, i < queue.count else { return }
         index = i
         consecutiveFailures = 0
+        persistQueue()
         playCurrent()
     }
 
@@ -296,8 +411,10 @@ final class Player: ObservableObject {
             avPlayer.replaceCurrentItem(with: nil)
             isPlaying = false
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            persistQueue()
             return
         }
+        persistQueue()
         if i < index {
             index -= 1
         } else if i == index {
@@ -307,12 +424,54 @@ final class Player: ObservableObject {
         }
     }
 
-    func appendToQueue(_ track: Track) {
+    /// 照空间版 addToQueue：已在队列不重复加；下一首播放则移到当前之后
+    func appendToQueue(_ track: Track, next: Bool = false) {
         if queue.isEmpty {
             playQueue([track], start: 0)
-        } else {
-            queue.append(track)
+            return
         }
+        if let existing = queue.firstIndex(where: { $0.id == track.id }), !next {
+            return
+        }
+        var without = queue
+        var cur = index
+        if let existing = without.firstIndex(where: { $0.id == track.id }) {
+            without.remove(at: existing)
+            if existing < cur { cur -= 1 }
+        }
+        if next {
+            without.insert(track, at: min(cur + 1, without.count))
+        } else {
+            without.append(track)
+        }
+        queue = without
+        index = cur
+        persistQueue()
+    }
+
+    func moveInQueue(from: Int, to: Int) {
+        guard from >= 0, to >= 0, from < queue.count, to < queue.count, from != to
+        else { return }
+        var out = queue
+        let item = out.remove(at: from)
+        out.insert(item, at: to)
+        queue = out
+        if index == from { index = to }
+        else if from < index && to >= index { index -= 1 }
+        else if from > index && to <= index { index += 1 }
+        persistQueue()
+    }
+
+    func clearQueue() {
+        queue = []
+        index = -1
+        fmMode = false
+        avPlayer.pause()
+        avPlayer.replaceCurrentItem(with: nil)
+        isPlaying = false
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        UserDefaults.standard.removeObject(forKey: "xy-progress")
+        persistQueue()
     }
 
     // MARK: 歌词
@@ -321,13 +480,23 @@ final class Player: ObservableObject {
         lyricsLoading = true
         Task {
             var lines: [LyricLine] = []
+            var error: String? = nil
             if let item = downloads?.item(for: track.id), !item.yrc.isEmpty || !item.lrc.isEmpty {
-                lines = LyricsParser.parse(yrc: item.yrc, lrc: item.lrc)  // 离线歌词
-            } else if let raw = try? await MusicAPI.fetchLyricsRaw(track) {
-                lines = LyricsParser.parse(yrc: raw.yrc, lrc: raw.lrc)
+                lines = LyricsParser.parse(yrc: item.yrc, lrc: item.lrc,
+                                           tlyric: item.tlyric ?? "")
+            } else {
+                do {
+                    if let raw = try await MusicAPI.fetchLyricsRaw(track) {
+                        lines = LyricsParser.parse(yrc: raw.yrc, lrc: raw.lrc,
+                                                   tlyric: raw.tlyric)
+                    }
+                } catch {
+                    error = error.localizedDescription
+                }
             }
             guard token == playToken else { return }
             lyrics = lines
+            lyricsError = error
             lyricsLoading = false
         }
     }
@@ -362,19 +531,19 @@ final class Player: ObservableObject {
             }
             return .success
         }
-        center.skipForwardCommand.preferredIntervals = [15]
+        center.skipForwardCommand.preferredIntervals = [10]
         center.skipForwardCommand.addTarget { [weak self] _ in
             Task { @MainActor in
                 guard let self = self else { return }
-                self.seek(to: self.currentTime + 15)
+                self.seek(to: self.currentTime + 10)
             }
             return .success
         }
-        center.skipBackwardCommand.preferredIntervals = [15]
+        center.skipBackwardCommand.preferredIntervals = [10]
         center.skipBackwardCommand.addTarget { [weak self] _ in
             Task { @MainActor in
                 guard let self = self else { return }
-                self.seek(to: max(0, self.currentTime - 15))
+                self.seek(to: max(0, self.currentTime - 10))
             }
             return .success
         }

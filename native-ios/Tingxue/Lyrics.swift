@@ -1,11 +1,13 @@
 import Foundation
 import SwiftUI
 
-// 歌词解析：yrc 逐字优先，lrc 逐行兜底
-// yrc 行: [startMs,durMs](wordStart,wordDur,0)词...
-// lrc 行: [mm:ss.xx]文本；头部 JSON 行 {"t":..,"c":[{"tx":..}]} 作词作曲保留为普通行
+// 歌词解析与视图对齐 App.tsx parseYrc/parseLrc + FullPlayer lyricBlock：
+// yrc 逐字优先、lrc 逐行兜底、翻译按中位偏移校正后最近匹配；
+// 每行同字号 21、左对齐、py9、距离透明度 1/0.62/0.42/0.28、
+// 当前行 scale 1.07、逐字已唱 accent、翻译 14、点行跳转、手动滚动后「回到当前行」。
+
 enum LyricsParser {
-    static func parse(yrc: String, lrc: String) -> [LyricLine] {
+    static func parse(yrc: String, lrc: String, tlyric: String = "") -> [LyricLine] {
         var lines: [LyricLine] = []
         if yrc.range(of: "\\[\\d+,\\d+\\]\\(", options: .regularExpression) != nil {
             for raw in yrc.components(separatedBy: "\n") {
@@ -16,25 +18,60 @@ enum LyricsParser {
                         words.append(LyricWord(t: (Double(w[1]) ?? 0) / 1000,
                                                d: (Double(w[2]) ?? 0) / 1000, text: w[3]))
                     }
-                    if !words.isEmpty {
-                        lines.append(LyricLine(t: start, text: words.map { $0.text }.joined(),
-                                               words: words))
+                    let text = words.map { $0.text }.joined()
+                        .trimmingCharacters(in: .whitespaces)
+                    if !text.isEmpty {
+                        lines.append(LyricLine(t: start, text: text, words: words))
                     }
                 } else if let line = jsonHeaderLine(raw) {
                     lines.append(line)
                 }
             }
-            if !lines.isEmpty { return lines.sorted { $0.t < $1.t } }
+            lines.sort { $0.t < $1.t }
         }
+        if lines.isEmpty {
+            lines = parseLrc(lrc)
+        }
+        if !tlyric.isEmpty && !lines.isEmpty {
+            let trans = parseLrc(tlyric)
+            if !trans.isEmpty {
+                // yrc 与 tlyric 时间戳有漂移：中位偏移校正后最近匹配（2.5s 内）
+                let pairCount = min(lines.count, trans.count)
+                var diffs: [Double] = []
+                for i in 0..<pairCount { diffs.append(lines[i].t - trans[i].t) }
+                diffs.sort()
+                let offset = diffs.isEmpty ? 0 : diffs[diffs.count / 2]
+                var cursor = 0
+                for i in lines.indices {
+                    var best = -1
+                    var bestDiff = 2.5
+                    var j = cursor
+                    while j < trans.count {
+                        let diff = abs(trans[j].t - (lines[i].t - offset))
+                        if diff < bestDiff { bestDiff = diff; best = j }
+                        j += 1
+                    }
+                    if best >= 0 && trans[best].text != lines[i].text {
+                        lines[i].trans = trans[best].text
+                        cursor = best + 1
+                    }
+                }
+            }
+        }
+        return lines
+    }
+
+    static func parseLrc(_ lrc: String) -> [LyricLine] {
+        var lines: [LyricLine] = []
         for raw in lrc.components(separatedBy: "\n") {
             if let line = jsonHeaderLine(raw) { lines.append(line); continue }
-            // 一行可带多个时间标签（副歌复用）：[00:10.00][01:20.00]歌词，每个标签一行
-            if let m = match("^((?:\\[\\d+:\\d+(?:\\.\\d+)?\\])+)\\s*(.*)$", raw) {
+            if let m = match("^((?:\\[\\d+:\\d+(?:[.:]\\d+)?\\])+)\\s*(.*)$", raw) {
                 let text = m[2].trimmingCharacters(in: .whitespaces)
                 if !text.isEmpty {
-                    for tag in matches("\\[(\\d+):(\\d+(?:\\.\\d+)?)\\]", m[1]) {
+                    for tag in matches("\\[(\\d+):(\\d+(?:[.:]\\d+)?)\\]", m[1]) {
+                        let secText = tag[2].replacingOccurrences(of: ":", with: ".")
                         lines.append(LyricLine(t: (Double(tag[1]) ?? 0) * 60
-                                                   + (Double(tag[2]) ?? 0),
+                                                   + (Double(secText) ?? 0),
                                                text: text, words: nil))
                     }
                 }
@@ -44,12 +81,15 @@ enum LyricsParser {
     }
 
     private static func jsonHeaderLine(_ raw: String) -> LyricLine? {
-        guard let m = match("^\\{\"t\":(\\d+),\"c\":\\[(.*)\\]\\}$", raw),
-              let data = "[\(m[2])]".data(using: .utf8),
-              let arr = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { return nil }
-        let text = arr.map { jStr(jDict($0)["tx"]) }.joined()
+        let trimmed = raw.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix("{"),
+              let data = trimmed.data(using: .utf8),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? JSONDict,
+              let t = obj["t"] as? NSNumber else { return nil }
+        let text = jArr(obj["c"]).map { jStr(jDict($0)["tx"]) }.joined()
+            .trimmingCharacters(in: .whitespaces)
         if text.isEmpty { return nil }
-        return LyricLine(t: (Double(m[1]) ?? 0) / 1000, text: text, words: nil)
+        return LyricLine(t: t.doubleValue / 1000, text: text, words: nil)
     }
 
     private static func match(_ pattern: String, _ s: String) -> [String]? {
@@ -75,69 +115,127 @@ enum LyricsParser {
         }
         return ans
     }
+
+    static func isCredit(_ text: String) -> Bool {
+        text.range(of: "^(作词|作曲|编曲|词|曲|制作人|演唱|歌手|混音|母带|录音|吉他|贝斯|鼓|弦乐|弦乐编写|合声|合声编写|和声|出品|发行|监制)[\\s:：]",
+                   options: .regularExpression) != nil
+    }
+
+    static func isInstrumental(_ lines: [LyricLine]) -> Bool {
+        lines.contains { $0.text.contains("纯音乐") }
+            && lines.allSatisfy { $0.text.contains("纯音乐") || isCredit($0.text) }
+    }
 }
 
-// 歌词视图：逐字高亮、当前行平滑居中、手动滚动不抢（停手 2.5s 回位）、点行跳转
 struct LyricsView: View {
     @Environment(\.colorScheme) var scheme
     var lines: [LyricLine]
     var currentTime: Double
+    var showTrans: Bool = true
     var onSeek: (Double) -> Void
-    @State private var holdUntil: Date = .distantPast
+    @State private var manualUntil: Date = .distantPast
+    @State private var showReturn = false
+
+    private var pal: TXPalette { TXPalette.resolve(scheme) }
 
     var body: some View {
-        if lines.isEmpty {
-            VStack(spacing: 8) {
-                Image(systemName: "text.quote").font(.largeTitle).foregroundColor(TXPalette.resolve(scheme).muted)
-                Text("暂无歌词").font(.headline).foregroundColor(TXPalette.resolve(scheme).text)
-                Text("这首歌还没有歌词，听个纯享版").font(.subheadline).foregroundColor(TXPalette.resolve(scheme).muted)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            let idx = LyricsParser.currentIndex(lines: lines, time: currentTime)
-            ScrollViewReader { proxy in
+        let idx = LyricsParser.currentIndex(lines: lines, time: currentTime)
+        ScrollViewReader { proxy in
+            ZStack(alignment: .bottom) {
                 ScrollView(showsIndicators: false) {
-                    LazyVStack(alignment: .center, spacing: 18) {
-                        Color.clear.frame(height: 120)
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        Color.clear.frame(height: 180)
                         ForEach(Array(lines.enumerated()), id: \.offset) { i, line in
-                            lineView(line, active: i == idx)
+                            lineView(line, active: i == idx, dist: abs(i - idx))
                                 .id(i)
-                                .onTapGesture { onSeek(line.t) }
+                                .onTapGesture {
+                                    manualUntil = .distantPast
+                                    showReturn = false
+                                    onSeek(line.t)
+                                    withAnimation(.easeInOut(duration: 0.45)) {
+                                        proxy.scrollTo(i, anchor: .center)
+                                    }
+                                }
                         }
-                        Color.clear.frame(height: 160)
+                        Color.clear.frame(height: 220)
                     }
-                    .padding(.horizontal, 24)
+                    .padding(.leading, 8).padding(.trailing, 24)
                 }
                 .simultaneousGesture(
                     DragGesture().onChanged { _ in
-                        holdUntil = Date().addingTimeInterval(2.5)
+                        manualUntil = Date().addingTimeInterval(4)
+                        showReturn = true
                     })
                 .onChange(of: idx) { newIdx in
-                    guard newIdx >= 0, Date() > holdUntil else { return }
+                    guard newIdx >= 0, Date() > manualUntil else { return }
+                    showReturn = false
                     withAnimation(.easeInOut(duration: 0.45)) {
                         proxy.scrollTo(newIdx, anchor: .center)
                     }
+                }
+                .onAppear {
+                    if idx >= 0 { proxy.scrollTo(idx, anchor: .center) }
+                }
+                if showReturn && idx >= 0 {
+                    Button {
+                        manualUntil = .distantPast
+                        showReturn = false
+                        withAnimation(.easeInOut(duration: 0.45)) {
+                            proxy.scrollTo(idx, anchor: .center)
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 13, weight: .semibold))
+                            Text("回到当前行").font(.system(size: 14, weight: .semibold))
+                        }
+                        .foregroundColor(pal.accent)
+                        .padding(.leading, 12).padding(.trailing, 16)
+                        .padding(.vertical, 8)
+                        .background(pal.playerGlass)
+                        .background(.ultraThinMaterial)
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(pal.playerGlassBorder, lineWidth: 1))
+                        .shadow(color: Color.black.opacity(0.25), radius: 14, y: 6)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 12)
                 }
             }
         }
     }
 
     @ViewBuilder
-    private func lineView(_ line: LyricLine, active: Bool) -> some View {
-        if let words = line.words, active {
-            // 逐字：已唱玫红、未唱次级色
-            words.reduce(Text("")) { acc, w in
-                acc + Text(w.text).foregroundColor(currentTime >= w.t ? .rose : TXPalette.resolve(scheme).muted)
+    private func lineView(_ line: LyricLine, active: Bool, dist: Int) -> some View {
+        let credit = LyricsParser.isCredit(line.text)
+        VStack(alignment: .leading, spacing: 0) {
+            if credit {
+                Text(line.text)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(pal.dim)
+            } else if let words = line.words, active {
+                words.reduce(Text("")) { acc, w in
+                    acc + Text(w.text)
+                        .foregroundColor(currentTime >= w.t ? pal.accent : pal.text)
+                }
+                .font(.system(size: 21, weight: .heavy))
+            } else {
+                Text(line.text)
+                    .font(.system(size: 21, weight: active ? .heavy : .semibold))
+                    .foregroundColor(pal.text)
             }
-            .font(.system(size: 22, weight: .bold))
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, alignment: .center)
-        } else {
-            Text(line.text)
-                .font(active ? .system(size: 22, weight: .bold) : .system(size: 18))
-                .foregroundColor(active ? TXPalette.resolve(scheme).text : TXPalette.resolve(scheme).muted)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, alignment: .center)
+            if showTrans, let trans = line.trans, !trans.isEmpty {
+                Text(trans)
+                    .font(.system(size: 14, weight: active ? .semibold : .regular))
+                    .foregroundColor(pal.dim)
+                    .padding(.top, 4)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 9)
+        .scaleEffect(active && !credit ? 1.07 : 1, anchor: .leading)
+        .opacity(credit ? 0.55 : active ? 1 : dist == 1 ? 0.62 : dist == 2 ? 0.42 : 0.28)
+        .contentShape(Rectangle())
+        .animation(.easeInOut(duration: 0.35), value: active)
     }
 }
