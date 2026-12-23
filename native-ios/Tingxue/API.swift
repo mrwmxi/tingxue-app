@@ -484,7 +484,12 @@ func normalizeTrack(_ raw: JSONDict, loggedIn: Bool = false) -> Track {
         title: jStr(raw["name"]).isEmpty ? "未知歌曲" : jStr(raw["name"]),
         artist: names.isEmpty ? "未知歌手" : names,
         album: jStr(album["name"]),
-        cover: secureCoverURL(jStr(album["picUrl"])),
+        // 排行等接口的 song 形状不一：al.picUrl / album.blurPicUrl /
+        // song.picUrl / coverImgUrl 都见过，逐个兜底，别让封面为空变灰占位。
+        cover: secureCoverURL(
+            [jStr(album["picUrl"]), jStr(album["blurPicUrl"]),
+             jStr(raw["picUrl"]), jStr(raw["coverImgUrl"])]
+                .first(where: { !$0.isEmpty }) ?? ""),
         duration: (jNum(raw["dt"]) > 0 ? jNum(raw["dt"]) : jNum(raw["duration"])) / 1000,
         playable: playable, reason: reason,
         artistId: artists.first.map { jInt64($0["id"]) },
@@ -972,10 +977,28 @@ enum MusicAPI {
         if let hit: [(Track, Int, Int)] = APICache.shared.get(key, ttl: 120) { return hit }
         let r = try await weapi("/v1/play/record", ["uid": uid, "type": type], timeout: 20)
         let raw = jArr(type == 1 ? r.body["weekData"] : r.body["allData"])
-        let out: [(Track, Int, Int)] = raw.map { item in
+        var out: [(Track, Int, Int)] = raw.map { item in
             let d = jDict(item)
             return (normalizeTrack(jDict(d["song"]), loggedIn: true),
                     jInt(d["playCount"]), jInt(d["score"]))
+        }
+        // 排行接口偶尔不带封面（al.picUrl 为空）：缺封面的按 id 补拉
+        // 歌曲详情填上，补不到也不拖垮整页排行（照空间版 actions.ts）。
+        let missingIds = out.filter { $0.0.cover.isEmpty && $0.0.neteaseId > 0 }
+            .map { $0.0.neteaseId }
+        if !missingIds.isEmpty,
+           let detailed = try? await fetchTracksByIds(missingIds) {
+            var coverById: [Int64: String] = [:]
+            for t in detailed where !t.cover.isEmpty {
+                coverById[t.neteaseId] = t.cover
+            }
+            out = out.map { row in
+                guard row.0.cover.isEmpty,
+                      let cover = coverById[row.0.neteaseId] else { return row }
+                var track = row.0
+                track.cover = cover
+                return (track, row.1, row.2)
+            }
         }
         APICache.shared.set(key, out)
         return out

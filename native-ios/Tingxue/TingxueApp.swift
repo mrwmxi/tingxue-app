@@ -1,6 +1,7 @@
 import SwiftUI
 
-// 导航与外壳对齐 App.tsx：移动端底栏 首页/搜索/歌单/收藏/设置（h56、
+// 导航与外壳对齐 App.tsx：移动端底栏 首页/搜索/歌单/收藏/我的（h56、
+// 设置收进「我的」个人主页入口，不占底栏；
 // glass-bar 圆角 22、mx12 mb8、图标 22、字 11、选中 accent + 底部圆点），
 // PlayerBar 常驻（h64、圆角 22、封面 44/10、播放键 44、进度线 3px）。
 // 主题默认跟随系统（xy-theme=auto），氛围三开关，音质，音乐源开关，
@@ -17,6 +18,7 @@ enum Route: Equatable {
     case christmas
     case collection
     case local
+    case settings
 }
 
 @MainActor
@@ -89,6 +91,13 @@ final class AppState: ObservableObject {
     func openSearch(_ keyword: String = "") {
         searchSeed = keyword
         openTab(.search)
+    }
+
+    /// 设置是「我的」下的二级页（照空间版：底栏给个人主页，设置收进主页）。
+    /// 扫码登录入口也在设置账号区，未登录引导统一走这里。
+    func openSettings() {
+        tab = .profile
+        route = .settings
     }
 
     nonisolated func toast(_ message: String) {
@@ -219,7 +228,7 @@ final class AppState: ObservableObject {
     func startFm() {
         guard let auth = auth, auth.isLoggedIn else {
             toast("私人 FM 要先扫码登录")
-            openTab(.settings)
+            openSettings()
             return
         }
         toast("正在打开私人 FM…")
@@ -285,6 +294,9 @@ struct TingxueApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                // 全局默认字体寒蝉圆黑：没显式设字体的文字也走它，
+                // 显式字号/字重走 TXFont.font，图标走 SF Symbol 系统字体。
+                .font(TXFont.body)
                 .environmentObject(app)
                 .environmentObject(player)
                 .environmentObject(downloads)
@@ -318,14 +330,14 @@ struct TingxueApp: App {
 }
 
 enum Tab: String, CaseIterable {
-    case home, search, library, favorites, settings
+    case home, search, library, favorites, profile
     var title: String {
         switch self {
         case .home: return "首页"
         case .search: return "搜索"
         case .library: return "歌单"
         case .favorites: return "收藏"
-        case .settings: return "设置"
+        case .profile: return "我的"
         }
     }
     var icon: String {
@@ -334,7 +346,7 @@ enum Tab: String, CaseIterable {
         case .search: return "magnifyingglass"
         case .library: return "record.circle"
         case .favorites: return "heart"
-        case .settings: return "gearshape"
+        case .profile: return "person"
         }
     }
 }
@@ -380,7 +392,7 @@ struct RootView: View {
                 VStack {
                     Spacer()
                     Text(msg)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(TXFont.font(size: 14, weight: .medium))
                         .foregroundColor(pal.text)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 16).padding(.vertical, 10)
@@ -402,6 +414,7 @@ struct RootView: View {
         .fullScreenCover(isPresented: $showNowPlaying) {
             NowPlayingView(startLyrics: nowPlayingLyrics,
                            onClose: { showNowPlaying = false })
+                .font(TXFont.body)
                 .id(nowPlayingLyrics)
                 .environmentObject(app)
                 .environmentObject(player)
@@ -410,6 +423,7 @@ struct RootView: View {
         }
         .sheet(isPresented: $showQueue) {
             QueueView()
+                .font(TXFont.body)
                 .environmentObject(player)
                 .environmentObject(downloads)
                 .environmentObject(app)
@@ -417,6 +431,7 @@ struct RootView: View {
         }
         .sheet(item: $app.menuTrack) { track in
             TrackMenuSheet(track: track)
+                .font(TXFont.body)
                 .environmentObject(app)
                 .environmentObject(player)
                 .environmentObject(downloads)
@@ -424,11 +439,13 @@ struct RootView: View {
         }
         .sheet(item: $app.commentTrack) { track in
             CommentsSheet(track: track)
+                .font(TXFont.body)
                 .environmentObject(app)
                 .environmentObject(auth)
         }
         .fullScreenCover(item: $app.mvTrack) { track in
             MvView(track: track)
+                .font(TXFont.body)
                 .environmentObject(app)
                 .environmentObject(player)
         }
@@ -458,6 +475,8 @@ struct RootView: View {
                 CollectionView()
             case .local:
                 LocalView()
+            case .settings:
+                SettingsView()
             }
         } else {
             switch app.tab {
@@ -465,7 +484,7 @@ struct RootView: View {
             case .search: SearchView()
             case .library: LibraryView()
             case .favorites: FavoritesView()
-            case .settings: SettingsView()
+            case .profile: ProfileView()
             }
         }
     }
@@ -473,10 +492,12 @@ struct RootView: View {
     private var tabBar: some View {
         HStack(spacing: 0) {
             ForEach(Tab.allCases, id: \.self) { t in
+                // 设置页从「我的」进去，底栏高亮也落在「我的」上（照空间版）
                 let active = app.route == nil && app.tab == t
                     || (t == .home && app.route == .christmas)
                     || (t == .library && isPlaylistRoute)
                     || (t == .search && isSearchRoute)
+                    || (t == .profile && app.route == .settings)
                 Button {
                     app.openTab(t)
                 } label: {
@@ -485,7 +506,7 @@ struct RootView: View {
                             Image(systemName: t.icon)
                                 .font(.system(size: 22, weight: active ? .semibold : .regular))
                             Text(t.title)
-                                .font(.system(size: 11, weight: .medium))
+                                .font(TXFont.font(size: 11, weight: .medium))
                         }
                         .frame(maxWidth: .infinity)
                         .frame(height: 56)
@@ -584,7 +605,7 @@ struct MiniPlayerBar: View {
                 VStack(spacing: 2) {
                     Image(systemName: "text.alignleft")
                         .font(.system(size: 19, weight: .medium))
-                    Text("词").font(.system(size: 10, weight: .semibold))
+                    Text("词").font(TXFont.font(size: 10, weight: .semibold))
                 }
                 .foregroundColor(pal.dim)
                 .frame(width: 36, height: 44)
@@ -601,7 +622,7 @@ struct MiniPlayerBar: View {
                         .frame(width: 40, height: 44)
                     if !player.queue.isEmpty {
                         Text(player.queue.count > 999 ? "999+" : "\(player.queue.count)")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(TXFont.font(size: 9, weight: .bold))
                             .foregroundColor(.white)
                             .padding(.horizontal, 4)
                             .frame(height: 14)

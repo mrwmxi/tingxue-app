@@ -24,6 +24,26 @@ echo "== icon: generate 1024 PNG (pure python, no PIL) =="
 python3 "$PROJ_DIR/scripts/generate-icon.py" \
   "$PROJ_DIR/Tingxue/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
 
+echo "== fonts: download ChillRoundGothic (OFL) + subset =="
+# 子集 ttf 是二进制不入库（同 AppIcon PNG 先例）：现场从官方仓库
+# Warren2060/ChillRoundGothic 下载四档字重，子集化到 GB2312+UI 字符
+# 后放进 Tingxue/Fonts/，pbxproj Resources 引用 + Info.plist UIAppFonts
+# 注册。下载/子集/名称校验任一失败都让构建失败，绝不静默出系统字体包。
+FONT_PYLIBS="$ROOT/build-font-pylibs"
+rm -rf "$FONT_PYLIBS"
+if python3 -c 'import fontTools' 2>/dev/null; then
+  python3 "$PROJ_DIR/scripts/fetch-fonts.py" \
+    "$PROJ_DIR/Tingxue/Fonts" "$PROJ_DIR/Tingxue"
+else
+  python3 -m pip install --quiet --target "$FONT_PYLIBS" "fonttools==4.46.0"
+  PYTHONPATH="$FONT_PYLIBS" python3 "$PROJ_DIR/scripts/fetch-fonts.py" \
+    "$PROJ_DIR/Tingxue/Fonts" "$PROJ_DIR/Tingxue"
+fi
+for w in Regular Medium Bold Heavy; do
+  test -s "$PROJ_DIR/Tingxue/Fonts/ChillRoundGothic_$w.ttf"
+done
+ls -lh "$PROJ_DIR/Tingxue/Fonts/"
+
 echo "== xcodebuild (unsigned, SwiftUI native) =="
 rm -rf "$ROOT/build-native"
 xcodebuild -project "$PROJ_DIR/Tingxue.xcodeproj" -scheme Tingxue \
@@ -47,6 +67,14 @@ $PB -c "Print :NSAppTransportSecurity" "$APP/Info.plist"
 $PB -c "Print :MinimumOSVersion" "$APP/Info.plist" || true
 test -f "$APP/Tingxue"
 ls -lh "$APP/Tingxue"
+echo "-- font checks (寒蝉子集字体 + OFL 授权必须进包) --"
+$PB -c "Print :UIAppFonts" "$APP/Info.plist"
+for w in Regular Medium Bold Heavy; do
+  test -s "$APP/ChillRoundGothic_$w.ttf"
+  ls -lh "$APP/ChillRoundGothic_$w.ttf"
+done
+test -s "$APP/OFL.txt"
+ls -lh "$APP/OFL.txt"
 
 echo "== package IPA (TrollStore unsigned) =="
 rm -rf "$ROOT/Payload" "$ROOT/release"

@@ -192,7 +192,7 @@ struct LyricsView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 13, weight: .semibold))
-                            Text("回到当前行").font(.system(size: 14, weight: .semibold))
+                            Text("回到当前行").font(TXFont.font(size: 14, weight: .semibold))
                         }
                         .foregroundColor(pal.accent)
                         .padding(.leading, 12).padding(.trailing, 16)
@@ -216,7 +216,7 @@ struct LyricsView: View {
         VStack(alignment: .leading, spacing: 0) {
             if credit {
                 Text(line.text)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(TXFont.font(size: 14, weight: .medium))
                     .foregroundColor(pal.dim)
             } else if let words = line.words, active {
                 // 逐字只变文字色（照空间版 renderWords）：已唱 accent、
@@ -229,15 +229,15 @@ struct LyricsView: View {
                             : pal.text.opacity(0.38)
                     return acc + Text(w.text).foregroundColor(color)
                 }
-                .font(.system(size: 21, weight: .heavy))
+                .font(TXFont.font(size: 21, weight: .heavy))
             } else {
                 Text(line.text)
-                    .font(.system(size: 21, weight: active ? .heavy : .semibold))
+                    .font(TXFont.font(size: 21, weight: active ? .heavy : .semibold))
                     .foregroundColor(pal.text)
             }
             if showTrans, let trans = line.trans, !trans.isEmpty {
                 Text(trans)
-                    .font(.system(size: 14, weight: active ? .semibold : .regular))
+                    .font(TXFont.font(size: 14, weight: active ? .semibold : .regular))
                     .foregroundColor(pal.dim)
                     .padding(.top, 4)
             }

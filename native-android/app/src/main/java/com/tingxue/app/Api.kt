@@ -201,7 +201,20 @@ object Api {
                     .filter { it.isNotEmpty() }.joinToString(" / ")
             }?.ifEmpty { "未知歌手" } ?: "未知歌手",
             album = al?.optString("name") ?: "",
-            cover = httpsUpgrade(al?.optString("picUrl") ?: ""),
+            // 封面多字段兜底（1.0.13 排行修复）：排行/歌手等接口的 song
+            // 有时 al 只有 id/name、图在 album.picUrl / blurPicUrl /
+            // song.picUrl / cover，只取 al.picUrl 会整列没封面。
+            cover = httpsUpgrade(
+                listOf(
+                    al?.optString("picUrl") ?: "",
+                    al?.optString("blurPicUrl") ?: "",
+                    s.optJSONObject("album")?.optString("picUrl") ?: "",
+                    s.optJSONObject("album")?.optString("blurPicUrl") ?: "",
+                    s.optString("picUrl"),
+                    s.optString("cover"),
+                    s.optString("img1v1Url"),
+                ).firstOrNull { it.isNotEmpty() } ?: ""
+            ),
             durationSec = ((s.optLong("dt").takeIf { it > 0 } ?: s.optLong("duration")) / 1000).toInt(),
             playable = playable, reason = reason,
             albumId = (al?.optLong("id") ?: 0).takeIf { it > 0 }?.toString() ?: "",
@@ -1017,7 +1030,10 @@ object Api {
         val album = normalizeAlbum(albumRaw).copy(trackCount = songs?.length() ?: 0)
         val tracks = if (songs != null) (0 until songs.length())
             .map { neteaseTrack(songs.getJSONObject(it)) } else emptyList()
-        album to tracks
+        // 专辑内曲目 al 常不带图，用专辑封面兜底（同类列表排查，1.0.13）
+        album to tracks.map { t ->
+            if (t.cover.isEmpty() && album.cover.isNotEmpty()) t.copy(cover = album.cover) else t
+        }
     }
 
     data class CommentsPage(val hot: List<SongComment>, val comments: List<SongComment>, val total: Int)
@@ -1170,14 +1186,27 @@ object Api {
         }
         val list = body.optJSONArray(if (weekly) "weekData" else "allData")
             ?: return@io emptyList()
-        (0 until list.length()).map { i ->
+        val tracks = (0 until list.length()).map { i ->
             val item = list.getJSONObject(i)
             val t = neteaseTrack(item.optJSONObject("song") ?: item)
-            val playCount = item.optInt("playCount")
-            if (playCount > 0) t.copy(
-                album = listOf(t.album, "听过 $playCount 次")
-                    .filter { it.isNotEmpty() }.joinToString(" · ")
-            ) else t
+            // 次数走独立字段，UI 固定右列；不再拼进专辑名挤歌名（1.0.13）
+            t.copy(playCount = item.optInt("playCount"))
+        }
+        // 排行接口的 song 常缺 al.picUrl：缺封面的用歌曲详情回填真实封面
+        // （顺带补专辑/时长），回填失败保留原行不整页报错。
+        val missingIds = tracks.filter { it.cover.isEmpty() }
+            .mapNotNull { it.sid.toLongOrNull() }.filter { it > 0 }
+        if (missingIds.isEmpty()) return@io tracks
+        val detailed = try {
+            fetchTracksByIds(missingIds).associateBy { it.sid }
+        } catch (e: Exception) { emptyMap() }
+        tracks.map { t ->
+            val d = detailed[t.sid] ?: return@map t
+            t.copy(
+                cover = t.cover.ifEmpty { d.cover },
+                album = t.album.ifEmpty { d.album },
+                durationSec = if (t.durationSec > 0) t.durationSec else d.durationSec,
+            )
         }
     }
 
@@ -1220,6 +1249,10 @@ object Api {
     data class UserStats(
         val level: Int, val listenSongs: Int, val follows: Int,
         val followeds: Int, val signature: String,
+        // 个人主页（1.0.13）：detail 里的真实昵称/头像/歌单数，
+        // 与 account/get 的 Profile 互为兜底，文案不写死任何人名字。
+        val nickname: String = "", val avatar: String = "",
+        val playlistCount: Int = 0,
     )
 
     suspend fun fetchUserStats(uid: Long): UserStats? = io {
@@ -1232,6 +1265,9 @@ object Api {
             follows = profile?.optInt("follows") ?: 0,
             followeds = profile?.optInt("followeds") ?: 0,
             signature = profile?.optString("signature") ?: "",
+            nickname = profile?.optString("nickname") ?: "",
+            avatar = httpsUpgrade(profile?.optString("avatarUrl") ?: ""),
+            playlistCount = profile?.optInt("playlistCount") ?: 0,
         )
     }
 }

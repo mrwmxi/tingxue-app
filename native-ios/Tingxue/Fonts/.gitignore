@@ -1,0 +1,3 @@
+# 子集 ttf 由 CI 构建脚本现场下载官方字体生成（scripts/fetch-fonts.py），
+# 二进制不入库；授权文本 OFL.txt 随包分发，必须保留。
+*.ttf

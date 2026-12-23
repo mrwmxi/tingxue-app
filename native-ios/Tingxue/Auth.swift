@@ -146,10 +146,10 @@ struct LoginView: View {
         NavigationView {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
-                    Text("扫码登录").font(.system(size: 17, weight: .semibold))
+                    Text("扫码登录").font(TXFont.font(size: 17, weight: .semibold))
                         .foregroundColor(pal.text)
                     Text("用手机上的网易云音乐 App「扫一扫」扫这个二维码，确认后这里会自动登录，歌单和每日推荐随即同步。正在用手机看这个页面、扫不了自己的屏幕时，点「打开登录链接」跳过去确认也一样。")
-                        .font(.system(size: 14)).foregroundColor(pal.dim)
+                        .font(TXFont.font(size: 14)).foregroundColor(pal.dim)
                         .multilineTextAlignment(.center)
                         .padding(.top, 6)
 
@@ -172,7 +172,7 @@ struct LoginView: View {
 
                     HStack(spacing: 8) {
                         Circle().fill(statusColor).frame(width: 8, height: 8)
-                        Text(status).font(.system(size: 15, weight: .semibold))
+                        Text(status).font(TXFont.font(size: 15, weight: .semibold))
                             .foregroundColor(pal.text)
                     }
                     .padding(.top, 16)
@@ -184,7 +184,7 @@ struct LoginView: View {
                             }
                         } label: {
                             Text("打开登录链接").lineLimit(1)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(TXFont.font(size: 15, weight: .semibold))
                                 .foregroundColor(.white)
                                 .frame(maxWidth: .infinity).frame(height: 44)
                                 .background(pal.accent).clipShape(Capsule())
@@ -194,7 +194,7 @@ struct LoginView: View {
                             Button { Task { await manualCheck() } } label: {
                                 Text(checking ? "检查中…" : "我已授权，检查状态")
                                     .lineLimit(1).minimumScaleFactor(0.85)
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .font(TXFont.font(size: 15, weight: .semibold))
                                     .foregroundColor(pal.accent)
                                     .frame(maxWidth: .infinity).frame(height: 44)
                                     .background(pal.fill).clipShape(Capsule())
@@ -202,7 +202,7 @@ struct LoginView: View {
                             .buttonStyle(TXPressStyle()).disabled(checking || currentKey.isEmpty)
                             Button { Task { await start() } } label: {
                                 Text(busy ? "生成中…" : "刷新二维码").lineLimit(1)
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .font(TXFont.font(size: 15, weight: .semibold))
                                     .foregroundColor(pal.text)
                                     .frame(maxWidth: .infinity).frame(height: 44)
                                     .background(pal.fill).clipShape(Capsule())
@@ -213,7 +213,7 @@ struct LoginView: View {
                             UIPasteboard.general.string = loginURL
                             app.toast("登录链接已复制")
                         }
-                        .font(.system(size: 15, weight: .medium))
+                        .font(TXFont.font(size: 15, weight: .medium))
                         .foregroundColor(pal.dim)
                         .frame(height: 44)
                         .disabled(loginURL.isEmpty)
@@ -221,7 +221,7 @@ struct LoginView: View {
                     .padding(.top, 20)
 
                     Text("二维码在本机生成，登录链接不会发给任何第三方；登录态只保存在本机钥匙串。")
-                        .font(.system(size: 12)).foregroundColor(pal.dim)
+                        .font(TXFont.font(size: 12)).foregroundColor(pal.dim)
                         .multilineTextAlignment(.center)
                         .padding(.top, 16)
                 }

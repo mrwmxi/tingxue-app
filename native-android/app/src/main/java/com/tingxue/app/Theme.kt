@@ -5,9 +5,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
@@ -81,13 +84,35 @@ private val LightColors = lightColorScheme(
 )
 
 /** theme.css 字阶：t-page 28/750、t-section 19/700、t-song 15/500、t-sub 13、t-caption 12。 */
+/** 全局字体：寒蝉圆黑体 ChillRoundGothic（1.0.13，与空间版统一）。
+ *  来源：官方仓 https://github.com/Warren2060/ChillRoundGothic
+ *  （Regular/Bold 两字重），SIL OFL 1.1 免费商用，授权全文随包
+ *  assets/fonts/OFL.txt。子集化：GB2312 全部汉字/符号 + 拉丁/假名/
+ *  标点 + App 文案用字（约 7,943 字形/字重），生僻字走系统字体回退。
+ *  标题、正文、按钮、列表、数字、英文统一用它。 */
+val ChillRoundGothic = FontFamily(
+    Font(R.font.chill_round_gothic_regular, FontWeight.Normal),
+    Font(R.font.chill_round_gothic_bold, FontWeight.Bold),
+)
+
 private val TingXueTypography = Typography(
-    headlineLarge = TextStyle(fontSize = 28.sp, lineHeight = 33.6.sp, fontWeight = FontWeight(750)),
-    titleLarge = TextStyle(fontSize = 19.sp, lineHeight = 24.7.sp, fontWeight = FontWeight.Bold),
-    titleMedium = TextStyle(fontSize = 15.sp, lineHeight = 20.25.sp, fontWeight = FontWeight.Medium),
-    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 20.25.sp, fontWeight = FontWeight.Medium),
-    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.2.sp),
-    labelSmall = TextStyle(fontSize = 12.sp, lineHeight = 16.8.sp),
+    // 全部字阶统一寒蝉圆黑，未单独定字号的样式也指定字体族，
+    // 免得弹窗/输入框/按钮落回系统字体（1.0.13）
+    displayLarge = TextStyle(fontFamily = ChillRoundGothic),
+    displayMedium = TextStyle(fontFamily = ChillRoundGothic),
+    displaySmall = TextStyle(fontFamily = ChillRoundGothic),
+    headlineLarge = TextStyle(fontFamily = ChillRoundGothic, fontSize = 28.sp, lineHeight = 33.6.sp, fontWeight = FontWeight(750)),
+    headlineMedium = TextStyle(fontFamily = ChillRoundGothic),
+    headlineSmall = TextStyle(fontFamily = ChillRoundGothic),
+    titleLarge = TextStyle(fontFamily = ChillRoundGothic, fontSize = 19.sp, lineHeight = 24.7.sp, fontWeight = FontWeight.Bold),
+    titleMedium = TextStyle(fontFamily = ChillRoundGothic, fontSize = 15.sp, lineHeight = 20.25.sp, fontWeight = FontWeight.Medium),
+    titleSmall = TextStyle(fontFamily = ChillRoundGothic),
+    bodyLarge = TextStyle(fontFamily = ChillRoundGothic),
+    bodyMedium = TextStyle(fontFamily = ChillRoundGothic, fontSize = 15.sp, lineHeight = 20.25.sp, fontWeight = FontWeight.Medium),
+    bodySmall = TextStyle(fontFamily = ChillRoundGothic, fontSize = 13.sp, lineHeight = 18.2.sp),
+    labelLarge = TextStyle(fontFamily = ChillRoundGothic),
+    labelMedium = TextStyle(fontFamily = ChillRoundGothic),
+    labelSmall = TextStyle(fontFamily = ChillRoundGothic, fontSize = 12.sp, lineHeight = 16.8.sp),
 )
 
 @Composable
@@ -97,8 +122,12 @@ fun TingXueTheme(dark: Boolean? = null, content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = if (useDark) DarkColors else LightColors,
         typography = TingXueTypography,
-        content = content,
-    )
+    ) {
+        // 全局默认字体：没写 style 的 Text（列表/按钮/数字/英文）也统一寒蝉圆黑
+        ProvideTextStyle(TextStyle(fontFamily = ChillRoundGothic)) {
+            content()
+        }
+    }
 }
 
 /**

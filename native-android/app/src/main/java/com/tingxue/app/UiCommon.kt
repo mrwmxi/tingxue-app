@@ -54,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,6 +83,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -316,17 +318,20 @@ fun CoverImage(
     modifier: Modifier = Modifier,
     cornerDp: Int = 10,
 ) {
+    // 加载失败也要落到占位图标，不能留一块空白（1.0.13 排行封面排查）
+    var loadFailed by remember(cover) { mutableStateOf(false) }
     Box(
         modifier
             .clip(RoundedCornerShape(cornerDp.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        if (cover.isNotEmpty()) {
+        if (cover.isNotEmpty() && !loadFailed) {
             AsyncImage(
                 model = if (cover.startsWith("/")) File(cover) else cover,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                onError = { loadFailed = true },
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -374,6 +379,9 @@ fun TrackRow(
     hideMeta: Boolean = false,
     index: Int = -1,
     hearted: Boolean = false,
+    // 排行模式（1.0.13）：左侧名次 + 右侧固定宽播放次数列，
+    // 歌名列 weight 收缩省略，次数永不压到歌名上；无粉色比例横条。
+    showPlayCount: Boolean = false,
     // 行尾有外部叠加控件（如下载页的大小+删除钮）时预留宽度，
     // 免得歌名/歌手省略号区域伸到叠加控件底下被盖住（1.0.10）
     endReserve: androidx.compose.ui.unit.Dp = 0.dp,
@@ -400,6 +408,18 @@ fun TrackRow(
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (showPlayCount && index >= 0) {
+            Text(
+                "${index + 1}",
+                fontSize = 15.sp, lineHeight = 20.sp,
+                fontWeight = if (index < 3) FontWeight.Bold else FontWeight.Medium,
+                color = if (index < 3) accent
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center, maxLines = 1,
+                modifier = Modifier.width(28.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+        }
         CoverImage(track.cover, Modifier.size(44.dp), cornerDp = 10)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -449,12 +469,36 @@ fun TrackRow(
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (!hideMeta && track.durationSec > 0 && onHeart == null && onMenu == null) {
+        if (!hideMeta && track.durationSec > 0 && onHeart == null && onMenu == null &&
+            !showPlayCount) {
             Spacer(Modifier.width(8.dp))
             Text(
                 fmtTime(track.durationSec.toLong()), fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (showPlayCount) {
+            // 固定右列：宽 64dp 右对齐，次数再长也只在本列省略，
+            // 与歌名列之间恒有 8dp 间隔，不重叠（1.0.13）
+            Spacer(Modifier.width(8.dp))
+            Column(
+                Modifier.width(64.dp),
+                horizontalAlignment = Alignment.End,
+            ) {
+                Text(
+                    if (track.playCount > 0) "${track.playCount}" else "—",
+                    fontSize = 15.sp, lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.End, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "次播放", fontSize = 11.sp, lineHeight = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End, maxLines = 1,
+                )
+            }
         }
         if (onHeart != null) {
             TxIconButton(onClick = onHeart, modifier = Modifier.size(width = 40.dp, height = 44.dp)) {
@@ -506,7 +550,7 @@ fun TrackRow(
         }
         if (endReserve > 0.dp) Spacer(Modifier.width(endReserve))
     }
-    // hairline（0.5.dp 极淡，空间版 divide-y 同款观感）
+    // hairline（0.5.dp 中性极淡色；排行行不加粉色比例横条，1.0.13）
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(0.5.dp)
             .background(txHairline())
@@ -925,6 +969,7 @@ fun AvatarCircle(
     onClick: (() -> Unit)? = null,
 ) {
     val dark = txDark()
+    var loadFailed by remember(avatar) { mutableStateOf(false) }
     Box(
         modifier
             .size(sizeDp.dp)
@@ -934,11 +979,12 @@ fun AvatarCircle(
             .then(if (onClick != null) Modifier.pressClickable { onClick() } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        if (avatar.isNotEmpty()) {
+        if (avatar.isNotEmpty() && !loadFailed) {
             AsyncImage(
                 model = if (avatar.startsWith("/")) File(avatar) else avatar,
                 contentDescription = "头像",
                 contentScale = ContentScale.Crop,
+                onError = { loadFailed = true },
                 modifier = Modifier.fillMaxSize(),
             )
         } else {

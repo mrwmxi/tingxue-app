@@ -49,7 +49,7 @@ struct PageHeader: View {
             Text(title).font(TXFont.page).foregroundColor(pal.text)
                 .lineLimit(1).minimumScaleFactor(0.7)
             if !subtitle.isEmpty {
-                Text(subtitle).font(.system(size: 15)).foregroundColor(pal.dim)
+                Text(subtitle).font(TXFont.font(size: 15)).foregroundColor(pal.dim)
                     .lineSpacing(3).lineLimit(2)
                     .padding(.top, 8)
             }
@@ -70,7 +70,7 @@ struct SectionHead: View {
             Text(title).font(TXFont.section).foregroundColor(pal.text)
                 .lineLimit(1).minimumScaleFactor(0.8)
             if !note.isEmpty {
-                Text(note).font(.system(size: 13)).foregroundColor(pal.dim)
+                Text(note).font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                     .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             }
             Spacer(minLength: 8)
@@ -81,7 +81,7 @@ struct SectionHead: View {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 12, weight: .semibold))
                     }
-                    .font(.system(size: 14, weight: .medium))
+                    .font(TXFont.font(size: 14, weight: .medium))
                     .foregroundColor(pal.accent)
                     .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                 }
@@ -105,7 +105,7 @@ struct TXEmptyView: View {
                 Image(systemName: "music.note")
                     .font(.system(size: 26)).foregroundColor(pal.faint)
             }
-            Text(text).font(.system(size: 15)).foregroundColor(pal.dim)
+            Text(text).font(TXFont.font(size: 15)).foregroundColor(pal.dim)
                 .multilineTextAlignment(.center)
             if !actionTitle.isEmpty, let onAction = onAction {
                 PillButton(title: actionTitle, primary: true, action: onAction)
@@ -123,14 +123,14 @@ struct ErrorRetryView: View {
     var body: some View {
         let pal = TXPalette.resolve(scheme)
         VStack(spacing: 12) {
-            Text(message).font(.system(size: 15)).foregroundColor(pal.dim)
+            Text(message).font(TXFont.font(size: 15)).foregroundColor(pal.dim)
                 .multilineTextAlignment(.center)
             Button(action: onRetry) {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.clockwise").font(.system(size: 16, weight: .semibold))
                     Text("重试")
                 }
-                .font(.system(size: 15, weight: .semibold))
+                .font(TXFont.font(size: 15, weight: .semibold))
                 .foregroundColor(.white)
                 .frame(height: 44).padding(.horizontal, 20)
                 .background(pal.accent).clipShape(Capsule())
@@ -184,7 +184,7 @@ struct PillButton: View {
                 }
                 Text(title).lineLimit(1)
             }
-            .font(.system(size: 15, weight: .semibold))
+            .font(TXFont.font(size: 15, weight: .semibold))
             .foregroundColor(primary ? .white : pal.text)
             .frame(height: 44).padding(.horizontal, 20)
             .background(primary ? pal.accent : pal.fill)
@@ -255,6 +255,9 @@ struct TrackRow: View {
     var playlistId: Int64? = nil
     var playlistMine: Bool = false
     var onRemoved: (() -> Void)? = nil
+    /// 固定右列的附加信息（如听歌排行的「9004 次」）：与标题同行排版，
+    /// 标题自动省略，绝不绝对定位盖住歌名/歌手（照空间版 TrackRow meta）。
+    var meta: String = ""
 
     private var pal: TXPalette { TXPalette.resolve(scheme) }
     private var isCurrent: Bool { player.current?.id == track.id }
@@ -279,7 +282,7 @@ struct TrackRow: View {
                         HStack(spacing: 8) {
                             Text(track.title)
                                 .font(isCurrent
-                                      ? .system(size: 15, weight: .semibold) : TXFont.song)
+                                      ? TXFont.font(size: 15, weight: .semibold) : TXFont.song)
                                 .foregroundColor(isCurrent ? pal.accent
                                                  : track.playable ? pal.text : pal.dim)
                                 .lineLimit(1)
@@ -304,6 +307,15 @@ struct TrackRow: View {
                     Spacer(minLength: 0)
                     if isCurrent && player.isPlaying {
                         EqBars()
+                    }
+                    if !meta.isEmpty {
+                        Text(meta)
+                            .font(TXFont.font(size: 13, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundColor(pal.accent)
+                            .lineLimit(1)
+                            .frame(width: 62, alignment: .trailing)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                 }
                 .contentShape(Rectangle())
@@ -348,7 +360,7 @@ struct TrackRow: View {
 
     private func badge(_ text: String, accent: Bool) -> some View {
         Text(text)
-            .font(.system(size: 10, weight: accent ? .semibold : .medium))
+            .font(TXFont.font(size: 10, weight: accent ? .semibold : .medium))
             .foregroundColor(accent ? pal.accent : pal.dim)
             .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, accent ? 4 : 6)
@@ -394,7 +406,7 @@ struct PlaylistGrid: View {
                             .shadow(color: Color.black.opacity(scheme == .dark ? 0.5 : 0.22),
                                     radius: 14, y: 6)
                         Text(p.name)
-                            .font(.system(size: 14, weight: .medium))
+                            .font(TXFont.font(size: 14, weight: .medium))
                             .foregroundColor(pal.text)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
@@ -402,7 +414,7 @@ struct PlaylistGrid: View {
                                    alignment: .topLeading)
                             .padding(.top, 8)
                         Text("\(p.trackCount) 首\(p.playCount > 0 ? " · \(fmtCount(p.playCount))播放" : (!p.creator.isEmpty && !p.mine ? " · \(p.creator)" : ""))")
-                            .font(.system(size: 12)).foregroundColor(pal.dim)
+                            .font(TXFont.font(size: 12)).foregroundColor(pal.dim)
                             .lineLimit(1)
                             .padding(.top, 2)
                     }
@@ -432,14 +444,14 @@ struct AlbumGrid: View {
                             .shadow(color: Color.black.opacity(scheme == .dark ? 0.5 : 0.22),
                                     radius: 14, y: 6)
                         Text(a.name)
-                            .font(.system(size: 14, weight: .medium))
+                            .font(TXFont.font(size: 14, weight: .medium))
                             .foregroundColor(pal.text).lineLimit(2)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, minHeight: 36,
                                    alignment: .topLeading)
                             .padding(.top, 8)
                         Text("\(a.trackCount) 首")
-                            .font(.system(size: 12)).foregroundColor(pal.dim)
+                            .font(TXFont.font(size: 12)).foregroundColor(pal.dim)
                             .padding(.top, 2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -463,9 +475,9 @@ struct LoginPrompt: View {
                 Image(systemName: "music.note")
                     .font(.system(size: 26)).foregroundColor(pal.faint)
             }
-            Text(text).font(.system(size: 15)).foregroundColor(pal.dim)
+            Text(text).font(TXFont.font(size: 15)).foregroundColor(pal.dim)
                 .multilineTextAlignment(.center)
-            PillButton(title: "去扫码登录", primary: true) { app.openTab(.settings) }
+            PillButton(title: "去扫码登录", primary: true) { app.openSettings() }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 56)
@@ -485,7 +497,7 @@ struct BigSearchField: View {
                 .font(.system(size: 18, weight: .medium))
                 .foregroundColor(pal.dim)
             TextField(placeholder, text: $text)
-                .font(.system(size: 16))
+                .font(TXFont.font(size: 16))
                 .submitLabel(.search)
                 .onSubmit { onSubmit() }
                 .foregroundColor(pal.text)
@@ -616,36 +628,37 @@ struct HomeView: View {
                             .lineLimit(1).minimumScaleFactor(0.7)
                     }
                     Text("\(fest.dateLine)\(auth.profile.map { " · \($0.nickname)" } ?? " · 扫码同步你的歌单")")
-                        .font(.system(size: 13)).foregroundColor(pal.dim)
+                        .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                         .lineLimit(1)
                         .padding(.top, 6)
                     if let line = fest.todaySub ?? fest.countdown {
                         HStack(spacing: 6) {
                             Circle().fill(pal.warm).frame(width: 6, height: 6)
                             Text(line)
-                                .font(.system(size: 13, weight: .medium))
+                                .font(TXFont.font(size: 13, weight: .medium))
                                 .foregroundColor(pal.warm).lineLimit(1)
                         }
                         .padding(.top, 4)
                     }
                 }
                 Spacer()
-                Button { app.openTab(.settings) } label: {
+                Button { app.openTab(.profile) } label: {
                     AvatarImage(url: auth.profile?.avatarUrl ?? "", size: 40)
                 }
                 .buttonStyle(TXPressStyle())
                 .accessibilityLabel(auth.isLoggedIn
-                                    ? "已登录：\(auth.profile?.nickname ?? "")，打开设置"
-                                    : "扫码登录")
+                                    ? "已登录：\(auth.profile?.nickname ?? "")，打开我的主页"
+                                    : "打开我的主页")
             }
             if let cur = player.current {
                 HStack(spacing: 8) {
                     if player.isPlaying { EqBars() }
                     (Text(player.isPlaying ? "正在播放 · " : "已暂停 · ")
                         .foregroundColor(pal.dim)
-                     + Text(cur.title).foregroundColor(pal.accent).fontWeight(.semibold)
+                     + Text(cur.title).foregroundColor(pal.accent)
+                        .font(TXFont.font(size: 14, weight: .semibold))
                      + Text(" — \(cur.artist)").foregroundColor(pal.dim))
-                        .font(.system(size: 14)).lineLimit(1)
+                        .font(TXFont.font(size: 14)).lineLimit(1)
                 }
                 .padding(.top, 6)
             }
@@ -654,7 +667,7 @@ struct HomeView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 18, weight: .medium))
                     Text("搜歌曲、歌单、歌手、专辑…")
-                        .font(.system(size: 15))
+                        .font(TXFont.font(size: 15))
                     Spacer()
                 }
                 .foregroundColor(pal.dim)
@@ -686,17 +699,17 @@ struct HomeView: View {
                     Text(fest.daysToChristmas > 0
                          ? "圣诞歌单 · 还有 \(fest.daysToChristmas) 天"
                          : "圣诞歌单 · 圣诞快乐")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(TXFont.font(size: 17, weight: .bold))
                         .foregroundColor(.white).lineLimit(1)
                         .minimumScaleFactor(0.8)
                     Text("汤圆 · 苹果 · 圣诞的歌")
-                        .font(.system(size: 13))
+                        .font(TXFont.font(size: 13))
                         .foregroundColor(Color.white.opacity(0.75)).lineLimit(1)
                 }
                 Spacer()
                 HStack(spacing: 4) {
                     Image(systemName: "play.fill").font(.system(size: 13))
-                    Text("去听").font(.system(size: 14, weight: .semibold))
+                    Text("去听").font(TXFont.font(size: 14, weight: .semibold))
                 }
                 .foregroundColor(.white)
                 .lineLimit(1).fixedSize(horizontal: true, vertical: false)
@@ -735,7 +748,7 @@ struct HomeView: View {
                         .foregroundColor(pal.accent)
                 }
                 Text(label)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(TXFont.font(size: 13, weight: .semibold))
                     .foregroundColor(pal.text)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
@@ -795,14 +808,14 @@ struct HomeView: View {
                     .accessibilityLabel("播放今日推荐 \(featured.title)")
                     VStack(alignment: .leading, spacing: 0) {
                         Text("今日推荐 · 共 \(daily.count) 首")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(TXFont.font(size: 12, weight: .semibold))
                             .foregroundColor(pal.accent).lineLimit(1)
                         Text(featured.title)
-                            .font(.system(size: 21, weight: .bold))
+                            .font(TXFont.font(size: 21, weight: .bold))
                             .foregroundColor(pal.text).lineLimit(2)
                             .padding(.top, 6)
                         Text(featured.artist)
-                            .font(.system(size: 14)).foregroundColor(pal.dim)
+                            .font(TXFont.font(size: 14)).foregroundColor(pal.dim)
                             .lineLimit(1).padding(.top, 2)
                     }
                     Spacer(minLength: 0)
@@ -831,7 +844,7 @@ struct HomeView: View {
                 Image(systemName: icon).font(.system(size: 14, weight: .semibold))
                 Text(title).lineLimit(1)
             }
-            .font(.system(size: 14, weight: .semibold))
+            .font(TXFont.font(size: 14, weight: .semibold))
             .foregroundColor(primary ? .white : pal.dim)
             .frame(maxWidth: .infinity)
             .frame(height: 44)
@@ -849,9 +862,9 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("扫码登录，同步你的音乐").font(TXFont.section).foregroundColor(pal.text)
                 Text("登录后，你的歌单、我喜欢的音乐和每日推荐都会出现在这里，VIP 歌按账号权限播放。不登录也能搜索和听免费歌。")
-                    .font(.system(size: 14)).foregroundColor(pal.dim)
+                    .font(TXFont.font(size: 14)).foregroundColor(pal.dim)
                     .padding(.top, 6)
-                PillButton(title: "扫码登录", primary: true) { app.openTab(.settings) }
+                PillButton(title: "扫码登录", primary: true) { app.openSettings() }
                     .padding(.top, 16)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -907,11 +920,11 @@ struct HomeView: View {
             icon()
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(TXFont.font(size: 13.5, weight: .semibold))
                     .foregroundColor(pal.text).lineLimit(1)
                     .minimumScaleFactor(0.85)
                 Text(subtitle)
-                    .font(.system(size: 12)).foregroundColor(pal.dim)
+                    .font(TXFont.font(size: 12)).foregroundColor(pal.dim)
                     .lineLimit(1).minimumScaleFactor(0.85)
             }
             Spacer(minLength: 0)
@@ -931,10 +944,10 @@ struct HomeView: View {
                 VStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("粘贴歌曲链接")
-                            .font(.system(size: 15, weight: .medium)).foregroundColor(pal.text)
+                            .font(TXFont.font(size: 15, weight: .medium)).foregroundColor(pal.text)
                         HStack(spacing: 8) {
                             TextField("歌曲链接或 ID", text: $link)
-                                .font(.system(size: 15))
+                                .font(TXFont.font(size: 15))
                                 .padding(.horizontal, 14)
                                 .frame(height: 44)
                                 .background(pal.fill)
@@ -956,10 +969,10 @@ struct HomeView: View {
                                 .font(.system(size: 20)).foregroundColor(pal.dim)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("本地音乐")
-                                    .font(.system(size: 15, weight: .medium))
+                                    .font(TXFont.font(size: 15, weight: .medium))
                                     .foregroundColor(pal.text)
                                 Text("把 mp3 / flac 放进听雪文件夹就能播，文件只在本机")
-                                    .font(.system(size: 13)).foregroundColor(pal.dim)
+                                    .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                             }
                             Spacer()
                             Image(systemName: "chevron.right")
@@ -1093,7 +1106,7 @@ struct SearchView: View {
                                         Image(systemName: "magnifyingglass")
                                             .font(.system(size: 16))
                                             .foregroundColor(pal.dim)
-                                        Text(s).font(.system(size: 15))
+                                        Text(s).font(TXFont.font(size: 15))
                                             .foregroundColor(pal.text).lineLimit(1)
                                         Spacer()
                                     }
@@ -1159,10 +1172,10 @@ struct SearchView: View {
                         Button { commitSearch(word) } label: {
                             HStack(spacing: 16) {
                                 Text("\(i + 1)")
-                                    .font(.system(size: 15, weight: .bold))
+                                    .font(TXFont.font(size: 15, weight: .bold))
                                     .foregroundColor(i < 3 ? pal.accent : pal.dim)
                                     .frame(width: 24, alignment: .leading)
-                                Text(word).font(.system(size: 15))
+                                Text(word).font(TXFont.font(size: 15))
                                     .foregroundColor(pal.text).lineLimit(1)
                                 Spacer()
                             }
@@ -1193,7 +1206,7 @@ struct SearchView: View {
                             runSearch()
                         } label: {
                             Text(k.1)
-                                .font(.system(size: 14, weight: .medium))
+                                .font(TXFont.font(size: 14, weight: .medium))
                                 .foregroundColor(kind == k.0 ? pal.text : pal.dim)
                                 .padding(.horizontal, 14)
                                 .frame(height: 36)
@@ -1211,7 +1224,7 @@ struct SearchView: View {
                 Spacer()
                 Text(loading ? "搜索中…"
                      : searched.isEmpty ? "" : "共 \(total) 条")
-                    .font(.system(size: 13)).foregroundColor(pal.dim)
+                    .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                     .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             }
 
@@ -1229,7 +1242,7 @@ struct SearchView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(failedSources.sorted(by: { $0.key < $1.key }), id: \.key) { name, reason in
                             Text("\(name)暂时不可用（\(reason)）。其他来源不受影响，可在设置里开关各源。")
-                                .font(.system(size: 13)).foregroundColor(pal.dim)
+                                .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                         }
                     }
                     .padding(.horizontal, 16).padding(.vertical, 12)
@@ -1256,7 +1269,7 @@ struct SearchView: View {
                             HStack(spacing: 8) {
                                 Text(group.title).font(TXFont.section).foregroundColor(pal.text)
                                 Text("\(group.tracks.count) 首")
-                                    .font(.system(size: 13)).foregroundColor(pal.dim)
+                                    .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                                 Spacer()
                             }
                             .padding(.top, 24).padding(.bottom, 8)
@@ -1311,7 +1324,7 @@ struct SearchView: View {
     private func sourceChip(id: String, label: String) -> some View {
         Button { sourceFilter = id } label: {
             Text(label)
-                .font(.system(size: 13, weight: .medium))
+                .font(TXFont.font(size: 13, weight: .medium))
                 .foregroundColor(sourceFilter == id ? pal.text : pal.dim)
                 .padding(.horizontal, 14)
                 .frame(height: 36)
@@ -1428,7 +1441,7 @@ struct FlowChips: View {
             ForEach(items, id: \.self) { item in
                 Button { onTap(item) } label: {
                     Text(item)
-                        .font(.system(size: 13))
+                        .font(TXFont.font(size: 13))
                         .foregroundColor(pal.text)
                         .lineLimit(1)
                         .padding(.horizontal, 14)
@@ -1483,7 +1496,7 @@ struct LibraryView: View {
                             Image(systemName: "magnifyingglass")
                                 .font(.system(size: 16)).foregroundColor(pal.dim)
                             TextField("搜歌单名", text: $filter)
-                                .font(.system(size: 15)).foregroundColor(pal.text)
+                                .font(TXFont.font(size: 15)).foregroundColor(pal.text)
                                 .frame(width: 120)
                         }
                         .padding(.horizontal, 16)
@@ -1507,7 +1520,7 @@ struct LibraryView: View {
                         if shown.count > showCount {
                             Button { showCount += 60 } label: {
                                 Text("继续下滑加载更多（还有 \(shown.count - showCount) 个）")
-                                    .font(.system(size: 14)).foregroundColor(pal.dim)
+                                    .font(TXFont.font(size: 14)).foregroundColor(pal.dim)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 20)
                             }
@@ -1529,13 +1542,13 @@ struct LibraryView: View {
         GlassCard(corner: TX.radiusLarge) {
             VStack(alignment: .leading, spacing: 12) {
                 TextField("歌单名字", text: $newName)
-                    .font(.system(size: 16))
+                    .font(TXFont.font(size: 16))
                     .padding(.horizontal, 14)
                     .frame(height: 44)
                     .background(pal.fill)
                     .clipShape(RoundedRectangle(cornerRadius: TX.radiusCover))
                 HStack {
-                    Text("隐私歌单").font(.system(size: 15)).foregroundColor(pal.text)
+                    Text("隐私歌单").font(TXFont.font(size: 15)).foregroundColor(pal.text)
                     Spacer()
                     TXSwitch(isOn: $newPrivate, label: "设为隐私歌单")
                 }
@@ -1616,11 +1629,11 @@ struct ListHeaderView: View {
                                 radius: 14, y: 6)
                     VStack(alignment: .leading, spacing: 8) {
                         Text(title)
-                            .font(.system(size: 24, weight: .bold))
+                            .font(TXFont.font(size: 24, weight: .bold))
                             .foregroundColor(pal.text).lineLimit(3)
                         if !subtitle.isEmpty {
                             Text(subtitle)
-                                .font(.system(size: 14)).foregroundColor(pal.dim)
+                                .font(TXFont.font(size: 14)).foregroundColor(pal.dim)
                                 .lineLimit(3)
                         }
                     }
@@ -1630,7 +1643,7 @@ struct ListHeaderView: View {
                 Text(title).font(TXFont.page).foregroundColor(pal.text)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 if !subtitle.isEmpty {
-                    Text(subtitle).font(.system(size: 15)).foregroundColor(pal.dim)
+                    Text(subtitle).font(TXFont.font(size: 15)).foregroundColor(pal.dim)
                         .lineSpacing(3).lineLimit(2)
                         .padding(.top, 8)
                 }
@@ -1685,7 +1698,7 @@ struct PlaylistDetailView: View {
                                subtitle: subtitle)
                 if !info.description.isEmpty {
                     Text(info.description)
-                        .font(.system(size: 14)).foregroundColor(pal.dim)
+                        .font(TXFont.font(size: 14)).foregroundColor(pal.dim)
                         .lineLimit(3)
                         .padding(.top, 16)
                 }
@@ -1712,7 +1725,7 @@ struct PlaylistDetailView: View {
                     if query.trimmingCharacters(in: .whitespaces).isEmpty
                         && tracks.count < total {
                         Text("已加载 \(tracks.count) / \(total) 首，继续下滑加载更多")
-                            .font(.system(size: 14)).foregroundColor(pal.dim)
+                            .font(TXFont.font(size: 14)).foregroundColor(pal.dim)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 20)
                             .onAppear { Task { await loadMore() } }
@@ -1777,7 +1790,7 @@ struct PlaylistDetailView: View {
         GlassCard(corner: TX.radiusLarge) {
             VStack(alignment: .leading, spacing: 12) {
                 TextField("新名字", text: $renameText)
-                    .font(.system(size: 16))
+                    .font(TXFont.font(size: 16))
                     .padding(.horizontal, 14)
                     .frame(height: 44)
                     .background(pal.fill)
@@ -1799,7 +1812,7 @@ struct PlaylistDetailView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 16)).foregroundColor(pal.dim)
             TextField("搜这个歌单里的歌", text: $query)
-                .font(.system(size: 15)).foregroundColor(pal.text)
+                .font(TXFont.font(size: 15)).foregroundColor(pal.text)
                 .submitLabel(.search)
                 .onSubmit { Task { await runLocalSearch() } }
                 .onChange(of: query) { q in
@@ -1991,11 +2004,11 @@ struct ArtistView: View {
                                 radius: 14, y: 6)
                     VStack(alignment: .leading, spacing: 8) {
                         Text(info?.name ?? name)
-                            .font(.system(size: 26, weight: .bold))
+                            .font(TXFont.font(size: 26, weight: .bold))
                             .foregroundColor(pal.text).lineLimit(2)
                         if let info = info {
                             Text("\(info.musicSize) 首歌 · \(info.albumSize) 张专辑\(info.mvSize > 0 ? " · \(info.mvSize) 个 MV" : "")\(info.fans > 0 ? " · \(fmtCount(info.fans))粉丝" : "")")
-                                .font(.system(size: 14)).foregroundColor(pal.dim)
+                                .font(TXFont.font(size: 14)).foregroundColor(pal.dim)
                         }
                     }
                     Spacer(minLength: 0)
@@ -2042,7 +2055,7 @@ struct ArtistView: View {
                     }
                 } else {
                     Text(info?.brief.isEmpty == false ? info!.brief : "暂无简介")
-                        .font(.system(size: 15))
+                        .font(TXFont.font(size: 15))
                         .lineSpacing(13.5)
                         .foregroundColor(pal.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -2061,7 +2074,7 @@ struct ArtistView: View {
         Button { tab = id } label: {
             VStack(spacing: 8) {
                 Text(label)
-                    .font(.system(size: 15, weight: tab == id ? .semibold : .medium))
+                    .font(TXFont.font(size: 15, weight: tab == id ? .semibold : .medium))
                     .foregroundColor(tab == id ? pal.text : pal.dim)
                 Rectangle()
                     .fill(tab == id ? pal.accent : Color.clear)
@@ -2153,7 +2166,7 @@ struct AlbumView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         SectionHead(title: "专辑介绍")
                         Text(desc)
-                            .font(.system(size: 14))
+                            .font(TXFont.font(size: 14))
                             .lineSpacing(10)
                             .foregroundColor(pal.dim)
                     }
@@ -2269,11 +2282,15 @@ struct RecordView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
                 ListHeaderView(title: "听歌排行",
-                               subtitle: period == 1 ? "最近一周你最常听的歌"
-                                                     : "从开始用网易云到现在，你最常听的歌")
+                               subtitle: period == 1 ? "最近一周你听得最多的歌"
+                                                     : "有史以来你听得最多的歌")
                 if !auth.isLoggedIn {
-                    LoginPrompt(text: "听歌排行需要扫码登录后才能看")
+                    LoginPrompt(text: "听歌排行要登录后才能同步")
                 } else {
+                    PlayButtons(onPlayAll: { player.playQueue(rows.map { $0.0 }, start: 0) },
+                                onShuffle: { player.playQueue(rows.map { $0.0 }, start: 0, shuffle: true) },
+                                disabled: rows.isEmpty)
+                        .padding(.top, 20)
                     HStack(spacing: 0) {
                         periodButton(1, "最近一周")
                         periodButton(0, "全部时间")
@@ -2281,38 +2298,21 @@ struct RecordView: View {
                     .padding(4)
                     .background(pal.fill)
                     .clipShape(Capsule())
-                    .padding(.top, 20)
+                    .padding(.top, 16)
                     if loading && rows.isEmpty {
                         SkeletonRows(n: 8).padding(.top, 16)
                     } else if let err = errorText, rows.isEmpty {
                         ErrorRetryView(message: err) { Task { await load() } }
                     } else if rows.isEmpty {
-                        TXEmptyView(text: "还没有听歌记录，先听几首再来")
+                        TXEmptyView(text: "这段时间还没有听歌记录")
                     } else {
-                        VStack(spacing: 0) {
+                        // 次数走 TrackRow 固定右列（照空间版 meta），
+                        // 不再在行下挂粉色进度横线。
+                        LazyVStack(spacing: 0) {
                             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                                VStack(spacing: 0) {
-                                    TrackRow(track: row.0,
-                                             list: rows.map { $0.0 })
-                                    HStack(spacing: 8) {
-                                        Text("播放 \(row.1) 次")
-                                            .font(.system(size: 12, weight: .medium))
-                                            .foregroundColor(pal.accent)
-                                            .lineLimit(1)
-                                            .fixedSize(horizontal: true, vertical: false)
-                                        GeometryReader { geo in
-                                            ZStack(alignment: .leading) {
-                                                Capsule().fill(pal.fill)
-                                                Capsule().fill(pal.accent.opacity(0.55))
-                                                    .frame(width: geo.size.width
-                                                           * CGFloat(min(100, max(0, row.2))) / 100)
-                                            }
-                                        }
-                                        .frame(height: 3)
-                                    }
-                                    .padding(.leading, 60)
-                                    .padding(.bottom, 10)
-                                }
+                                TrackRow(track: row.0,
+                                         list: rows.map { $0.0 },
+                                         meta: "\(row.1) 次")
                             }
                         }
                         .padding(.top, 8)
@@ -2330,9 +2330,9 @@ struct RecordView: View {
     private func periodButton(_ value: Int, _ label: String) -> some View {
         Button { period = value } label: {
             Text(label)
-                .font(.system(size: 14, weight: .medium))
+                .font(TXFont.font(size: 14, weight: period == value ? .semibold : .regular))
                 .foregroundColor(period == value ? pal.text : pal.dim)
-                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity)
                 .frame(height: 36)
                 .background(period == value ? pal.surface : Color.clear)
                 .clipShape(Capsule())
@@ -2363,14 +2363,17 @@ struct RecentView: View {
     @State private var accountTracks: [Track] = []
     @State private var loading = false
 
-    private var tracks: [Track] { auth.isLoggedIn ? accountTracks : app.recent }
+    // 账号最近为空时回退本机最近（照空间版 RecentView）
+    private var tracks: [Track] {
+        auth.isLoggedIn && !accountTracks.isEmpty ? accountTracks : app.recent
+    }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
                 ListHeaderView(title: "最近播放",
-                               subtitle: auth.isLoggedIn ? "和你的网易云账号同步"
-                                                         : "只记在这台设备上")
+                               subtitle: auth.isLoggedIn ? "账号里最近听过的歌，和网易云同步"
+                                                         : "在这台设备上最近听过的歌（登录后和账号同步）")
                 PlayButtons(onPlayAll: { player.playQueue(tracks, start: 0) },
                             onShuffle: { player.playQueue(tracks, start: 0, shuffle: true) },
                             disabled: tracks.isEmpty)
@@ -2379,9 +2382,12 @@ struct RecentView: View {
                     SkeletonRows(n: 8).padding(.top, 16)
                 } else if tracks.isEmpty {
                     if auth.isLoggedIn {
-                        TXEmptyView(text: "还没有播放记录，点一首歌开始")
+                        TXEmptyView(text: "还没有播放记录，点一首歌开始听")
                     } else {
-                        LoginPrompt(text: "还没有播放记录，扫码登录可同步账号的最近播放")
+                        TXEmptyView(text: "还没有播放记录，点一首歌开始听",
+                                    actionTitle: "扫码登录同步") {
+                            app.openSettings()
+                        }
                     }
                 } else {
                     TrackList(tracks: tracks).padding(.top, 8)
@@ -2400,6 +2406,358 @@ struct RecentView: View {
         loading = true
         defer { loading = false }
         accountTracks = (try? await MusicAPI.recentSongs()) ?? app.recent
+    }
+}
+
+// MARK: - 个人主页「我的」（照空间版 ProfileView：底栏第五格，设置收进主页入口）
+// 头像/昵称/Lv/签名/累计听歌/红心/歌单数/关注/粉丝全部走真实接口
+// （userStats / myPlaylistsAll / likedIds / recentSongs / userRecord），
+// 文案不写死任何人的名字；未登录「你好，请先登录」+ 扫码入口（进设置账号区）。
+
+struct ProfileView: View {
+    @EnvironmentObject var auth: AuthStore
+    @EnvironmentObject var app: AppState
+    @Environment(\.colorScheme) var scheme
+    @State private var stats: MusicAPI.UserStats?
+    @State private var playlists: [PlaylistInfo] = []
+    @State private var playlistsLoading = false
+    @State private var accountRecent: [Track] = []
+    @State private var recentLoading = false
+    @State private var topRows: [(Track, Int, Int)] = []
+    @State private var recordLoading = false
+    @State private var recordError: String?
+
+    private var pal: TXPalette { TXPalette.resolve(scheme) }
+    private var likedPlaylist: PlaylistInfo? {
+        playlists.first(where: { $0.isLiked }) ?? playlists.first
+    }
+    private var likedCount: Int {
+        auth.likedIds.isEmpty ? (likedPlaylist?.trackCount ?? 0)
+                              : auth.likedIds.count
+    }
+    private var signatureText: String {
+        let sig = stats?.signature ?? ""
+        return sig.isEmpty ? "歌单与每日推荐已同步，能播什么按账号会员权限来" : sig
+    }
+    private var recentTracks: [Track] {
+        let base = auth.isLoggedIn && !accountRecent.isEmpty
+            ? accountRecent : app.recent
+        return Array(base.prefix(6))
+    }
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 36) {
+                headerCard
+                entriesRow
+                if auth.isLoggedIn {
+                    playlistsSection
+                }
+                recentSection
+                if auth.isLoggedIn {
+                    recordSection
+                }
+                if !auth.isLoggedIn && !app.collection.isEmpty {
+                    collectionSection
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, TX.pageTopPadding)
+            .padding(.bottom, 64)
+        }
+        .background(pal.bg)
+        .task(id: auth.profile?.userId) { await load() }
+    }
+
+    // MARK: 头部卡（头像/昵称/Lv/签名 + 五格统计；未登录引导扫码）
+
+    private var headerCard: some View {
+        GlassCard(corner: TX.radiusLarge) {
+            VStack(alignment: .leading, spacing: 0) {
+                if let profile = auth.profile {
+                    HStack(spacing: 16) {
+                        ZStack {
+                            Circle().fill(pal.accentSoft)
+                                .frame(width: 80, height: 80)
+                            AvatarImage(url: profile.avatarUrl, size: 72)
+                        }
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(spacing: 10) {
+                                Text(profile.nickname)
+                                    .font(TXFont.font(size: 26, weight: .bold))
+                                    .foregroundColor(pal.text)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                                if let level = stats?.level, level > 0 {
+                                    Text("Lv.\(level)")
+                                        .font(TXFont.font(size: 12, weight: .bold))
+                                        .monospacedDigit()
+                                        .foregroundColor(pal.accent)
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                        .padding(.horizontal, 8)
+                                        .frame(height: 20)
+                                        .background(pal.accentSoft)
+                                        .clipShape(Capsule())
+                                }
+                            }
+                            Text(signatureText)
+                                .font(TXFont.font(size: 14))
+                                .foregroundColor(pal.dim)
+                                .lineSpacing(3)
+                                .lineLimit(2)
+                                .padding(.top, 4)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    Rectangle().fill(pal.hairline).frame(height: 1)
+                        .padding(.top, 20)
+                    HStack(spacing: 4) {
+                        statCell(label: "累计听歌",
+                                 value: stats.map { fmtCount($0.listenSongs) } ?? "—") {
+                            app.go(.record)
+                        }
+                        statCell(label: "红心收藏",
+                                 value: fmtCount(likedCount)) {
+                            if let liked = likedPlaylist {
+                                app.go(.playlist(liked))
+                            } else {
+                                app.openTab(.library)
+                            }
+                        }
+                        statCell(label: "我的歌单",
+                                 value: fmtCount(playlists.count)) {
+                            app.openTab(.library)
+                        }
+                        statCell(label: "关注",
+                                 value: stats.map { fmtCount($0.follows) } ?? "—",
+                                 action: nil)
+                        statCell(label: "粉丝",
+                                 value: stats.map { fmtCount($0.followeds) } ?? "—",
+                                 action: nil)
+                    }
+                    .padding(.top, 16)
+                } else {
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack(spacing: 16) {
+                            ZStack {
+                                Circle().fill(pal.accentSoft)
+                                    .frame(width: 72, height: 72)
+                                AvatarImage(url: "", size: 64)
+                            }
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("你好，请先登录")
+                                    .font(TXFont.font(size: 26, weight: .bold))
+                                    .foregroundColor(pal.text)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                Text("登录后这里会显示你的头像、等级、累计听歌和歌单，和网易云账号同步。")
+                                    .font(TXFont.font(size: 14))
+                                    .foregroundColor(pal.dim)
+                                    .lineSpacing(3)
+                                    .padding(.top, 4)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        PillButton(title: "扫码登录", icon: "person", primary: true) {
+                            app.openSettings()
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
+        }
+    }
+
+    @ViewBuilder
+    private func statCell(label: String, value: String,
+                          action: (() -> Void)?) -> some View {
+        let inner = VStack(spacing: 2) {
+            Text(value)
+                .font(TXFont.font(size: 20, weight: .bold))
+                .monospacedDigit()
+                .foregroundColor(pal.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(label)
+                .font(TXFont.font(size: 11))
+                .foregroundColor(pal.dim)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        if let action = action {
+            Button(action: action) { inner }
+                .buttonStyle(TXPressStyle())
+                .accessibilityLabel("\(label) \(value)，查看详情")
+        } else {
+            inner
+                .accessibilityLabel("\(label) \(value)")
+        }
+    }
+
+    // MARK: 四入口（最近播放/听歌排行/我的收藏/设置；未登录换本地音乐）
+
+    private var entriesRow: some View {
+        HStack(spacing: 10) {
+            if auth.isLoggedIn {
+                entryCard(icon: "clock", label: "最近播放", sub: "刚听过的歌") {
+                    app.go(.recent)
+                }
+                entryCard(icon: "chart.bar", label: "听歌排行", sub: "你最常听的") {
+                    app.go(.record)
+                }
+                entryCard(icon: "heart", label: "我的收藏",
+                          sub: "\(app.collection.count) 首") {
+                    app.go(.collection)
+                }
+                entryCard(icon: "gearshape", label: "设置", sub: "音质 · 主题") {
+                    app.openSettings()
+                }
+            } else {
+                entryCard(icon: "heart", label: "我的收藏",
+                          sub: "\(app.collection.count) 首") {
+                    app.go(.collection)
+                }
+                entryCard(icon: "clock", label: "最近播放", sub: "在这台设备听的") {
+                    app.go(.recent)
+                }
+                entryCard(icon: "folder", label: "本地音乐", sub: "导入文件播放") {
+                    app.go(.local)
+                }
+                entryCard(icon: "gearshape", label: "设置", sub: "音质 · 主题") {
+                    app.openSettings()
+                }
+            }
+        }
+    }
+
+    private func entryCard(icon: String, label: String, sub: String,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                ZStack {
+                    Circle().fill(pal.accentSoft).frame(width: 40, height: 40)
+                    Image(systemName: icon)
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundColor(pal.accent)
+                }
+                Text(label)
+                    .font(TXFont.font(size: 15, weight: .bold))
+                    .foregroundColor(pal.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 6).padding(.vertical, 14)
+            .background(pal.surface)
+            .clipShape(RoundedRectangle(cornerRadius: TX.radiusCard))
+            .shadow(color: pal.cardShadow, radius: 3, y: 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TXPressStyle())
+        .accessibilityLabel("\(label)，\(sub)")
+    }
+
+    // MARK: 我的歌单 / 最近播放 / 听歌排行 Top5 / 我的收藏（未登录）
+
+    private var playlistsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHead(title: "我的歌单",
+                        note: playlists.isEmpty ? "" : "共 \(playlists.count) 个",
+                        actionLabel: "查看全部") {
+                app.openTab(.library)
+            }
+            if playlistsLoading && playlists.isEmpty {
+                SkeletonRows(n: 3)
+            } else if playlists.isEmpty {
+                TXEmptyView(text: "还没有歌单，去每日推荐逛逛")
+            } else {
+                PlaylistGrid(playlists: Array(playlists.prefix(9)))
+            }
+        }
+    }
+
+    private var recentSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHead(title: "最近播放", actionLabel: "查看全部") {
+                app.go(.recent)
+            }
+            if auth.isLoggedIn && recentLoading && recentTracks.isEmpty {
+                SkeletonRows(n: 4)
+            } else if recentTracks.isEmpty {
+                TXEmptyView(text: "还没有播放记录，点一首歌开始听")
+            } else {
+                TrackList(tracks: recentTracks)
+            }
+        }
+    }
+
+    private var recordSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHead(title: "听歌排行", note: "全部时间",
+                        actionLabel: "查看全部") {
+                app.go(.record)
+            }
+            if recordLoading && topRows.isEmpty {
+                SkeletonRows(n: 4)
+            } else if let err = recordError, topRows.isEmpty {
+                ErrorRetryView(message: err) { Task { await load() } }
+            } else if topRows.isEmpty {
+                TXEmptyView(text: "还没有听歌排行数据")
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(topRows.enumerated()), id: \.offset) { _, row in
+                        TrackRow(track: row.0,
+                                 list: topRows.map { $0.0 },
+                                 meta: "\(row.1) 次")
+                    }
+                }
+            }
+        }
+    }
+
+    private var collectionSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHead(title: "我的收藏", note: "\(app.collection.count) 首",
+                        actionLabel: "查看全部") {
+                app.go(.collection)
+            }
+            TrackList(tracks: Array(app.collection.prefix(6)))
+        }
+    }
+
+    @MainActor private func load() async {
+        guard auth.isLoggedIn else {
+            stats = nil
+            playlists = []
+            accountRecent = []
+            topRows = []
+            recordError = nil
+            return
+        }
+        playlistsLoading = playlists.isEmpty
+        recentLoading = accountRecent.isEmpty
+        recordLoading = topRows.isEmpty
+        async let statsTask = try? await MusicAPI.userStats()
+        async let playlistsTask = try? await MusicAPI.myPlaylistsAll()
+        async let recentTask = try? await MusicAPI.recentSongs(limit: 60)
+        stats = (await statsTask) ?? nil
+        playlists = (await playlistsTask) ?? []
+        accountRecent = (await recentTask) ?? []
+        playlistsLoading = false
+        recentLoading = false
+        await auth.refreshLiked()
+        do {
+            topRows = Array(try await MusicAPI.userRecord(type: 0).prefix(5))
+            recordError = nil
+        } catch {
+            recordError = error.localizedDescription.isEmpty
+                ? "排行拉取失败" : error.localizedDescription
+        }
+        recordLoading = false
     }
 }
 
@@ -2517,15 +2875,15 @@ struct ChristmasView: View {
                     .font(.system(size: 20))
                     .foregroundColor(Color(hex: 0xFFD9A0))
                 Text("冬至 · 平安夜 · 圣诞")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(TXFont.font(size: 13, weight: .semibold))
                     .foregroundColor(Color(hex: 0xFFD9A0))
             }
             Text("圣诞歌单")
-                .font(.system(size: 30, weight: .heavy))
+                .font(TXFont.font(size: 30, weight: .heavy))
                 .foregroundColor(.white)
                 .padding(.top, 10)
             Text("吃汤圆，咬苹果，听一首圣诞的歌。歌单来自网易云现搜、QQ音乐、酷狗、酷我和B站现场，只收公开可播的版本。")
-                .font(.system(size: 14))
+                .font(TXFont.font(size: 14))
                 .foregroundColor(Color.white.opacity(0.8))
                 .padding(.top, 8)
             HStack(spacing: 10) {
@@ -2534,7 +2892,7 @@ struct ChristmasView: View {
                         Image(systemName: "play.fill").font(.system(size: 15))
                         Text("播放圣诞歌")
                     }
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(TXFont.font(size: 15, weight: .semibold))
                     .foregroundColor(Color(hex: 0x173D2A))
                     .frame(height: 44).padding(.horizontal, 20)
                     .background(Color.white).clipShape(Capsule())
@@ -2546,7 +2904,7 @@ struct ChristmasView: View {
                         Image(systemName: "shuffle").font(.system(size: 15))
                         Text("随机播放")
                     }
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(TXFont.font(size: 15, weight: .semibold))
                     .foregroundColor(.white)
                     .frame(height: 44).padding(.horizontal, 20)
                     .background(Color.white.opacity(0.14))
@@ -2622,7 +2980,7 @@ struct CollectionView: View {
                                    : "登录后同步歌单、红心和每日推荐\n本地收藏的 \(app.collection.count) 首也在这里")
                 if !auth.isLoggedIn {
                     PillButton(title: "去扫码登录", primary: true) {
-                        app.openTab(.settings)
+                        app.openSettings()
                     }
                     .padding(.top, 16)
                 }
@@ -2663,7 +3021,7 @@ struct FavoritesView: View {
                                    : "登录后同步歌单、红心和每日推荐\n本地收藏的 \(app.collection.count) 首也在这里")
                     if !auth.isLoggedIn {
                         PillButton(title: "去扫码登录", primary: true) {
-                            app.openTab(.settings)
+                            app.openSettings()
                         }
                         .padding(.top, 16)
                     }
@@ -2718,10 +3076,10 @@ struct LocalView: View {
                         Image(systemName: "square.and.arrow.down")
                             .font(.system(size: 28)).foregroundColor(pal.dim)
                         Text("选择本地音频文件")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(TXFont.font(size: 15, weight: .medium))
                             .foregroundColor(pal.text)
                         Text("从文件 App 导入，存进听雪文件夹，不上传")
-                            .font(.system(size: 13)).foregroundColor(pal.dim)
+                            .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 28)
@@ -2813,7 +3171,7 @@ struct SettingsView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 36) {
-                PageHeader(title: "设置")
+                PageHeader(title: "设置", showBack: true)
                 accountSection
                 sourcesSection
                 qualitySection
@@ -2852,11 +3210,11 @@ struct SettingsView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 8) {
                                     Text(profile.nickname)
-                                        .font(.system(size: 17, weight: .semibold))
+                                        .font(TXFont.font(size: 17, weight: .semibold))
                                         .foregroundColor(pal.text).lineLimit(1)
                                     if let level = stats?.level {
                                         Text("Lv.\(level)")
-                                            .font(.system(size: 11, weight: .bold))
+                                            .font(TXFont.font(size: 11, weight: .bold))
                                             .foregroundColor(pal.accent)
                                             .lineLimit(1)
                                             .fixedSize(horizontal: true, vertical: false)
@@ -2868,7 +3226,7 @@ struct SettingsView: View {
                                 }
                                 if let stats = stats {
                                     Text("累计听歌 \(stats.listenSongs) 首 · 关注 \(stats.follows) · 粉丝 \(stats.followeds)")
-                                        .font(.system(size: 13)).foregroundColor(pal.dim)
+                                        .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                                         .lineLimit(1)
                                 }
                             }
@@ -2876,7 +3234,7 @@ struct SettingsView: View {
                         }
                         if let signature = stats?.signature, !signature.isEmpty {
                             Text(signature)
-                                .font(.system(size: 13)).foregroundColor(pal.dim)
+                                .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                                 .padding(.top, 10)
                         }
                         PillButton(title: "退出登录") {
@@ -2903,10 +3261,10 @@ struct SettingsView: View {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(src.name)
-                                    .font(.system(size: 15, weight: .medium))
+                                    .font(TXFont.font(size: 15, weight: .medium))
                                     .foregroundColor(pal.text)
                                 Text(src.desc)
-                                    .font(.system(size: 13)).foregroundColor(pal.dim)
+                                    .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                                     .lineLimit(2)
                             }
                             Spacer()
@@ -2948,7 +3306,7 @@ struct SettingsView: View {
                         qualityChip(999000, "无损")
                     }
                     Text("实际音质以账号权限为准，下一首歌生效。")
-                        .font(.system(size: 13)).foregroundColor(pal.dim)
+                        .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                         .padding(.top, 12)
                 }
                 .padding(20)
@@ -2959,7 +3317,7 @@ struct SettingsView: View {
     private func qualityChip(_ value: Int, _ label: String) -> some View {
         Button { app.br = value } label: {
             Text(label)
-                .font(.system(size: 13, weight: .medium))
+                .font(TXFont.font(size: 13, weight: .medium))
                 .foregroundColor(app.br == value ? pal.text : pal.dim)
                 .lineLimit(1).minimumScaleFactor(0.85)
                 .padding(.horizontal, 6)
@@ -2976,7 +3334,7 @@ struct SettingsView: View {
             sectionTitle("后台播放")
             GlassCard(corner: TX.radiusLarge) {
                 Text("这是原生 App，切到别的 App、锁屏都会继续播放；锁屏和控制中心可以暂停、切歌、拖进度。")
-                    .font(.system(size: 14)).foregroundColor(pal.dim)
+                    .font(TXFont.font(size: 14)).foregroundColor(pal.dim)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(20)
             }
@@ -3002,7 +3360,7 @@ struct SettingsView: View {
                               note: "封面后面透出柔和的呼吸光",
                               isOn: $app.glowOn)
                     Text("歌词海报在播放页底部，可以保存当前歌词成图。")
-                        .font(.system(size: 13)).foregroundColor(pal.dim)
+                        .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 20).padding(.vertical, 14)
                 }
@@ -3013,9 +3371,9 @@ struct SettingsView: View {
     private func toggleRow(title: String, note: String, isOn: Binding<Bool>) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 15, weight: .medium))
+                Text(title).font(TXFont.font(size: 15, weight: .medium))
                     .foregroundColor(pal.text)
-                Text(note).font(.system(size: 13)).foregroundColor(pal.dim)
+                Text(note).font(TXFont.font(size: 13)).foregroundColor(pal.dim)
             }
             Spacer()
             TXSwitch(isOn: isOn, label: title)
@@ -3030,7 +3388,7 @@ struct SettingsView: View {
             GlassCard(corner: TX.radiusLarge) {
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
-                        Text("主题").font(.system(size: 15, weight: .medium))
+                        Text("主题").font(TXFont.font(size: 15, weight: .medium))
                             .foregroundColor(pal.text)
                         Spacer()
                         HStack(spacing: 0) {
@@ -3050,10 +3408,10 @@ struct SettingsView: View {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("本地音乐")
-                                    .font(.system(size: 15, weight: .medium))
+                                    .font(TXFont.font(size: 15, weight: .medium))
                                     .foregroundColor(pal.text)
                                 Text("导入 mp3 / flac，离线下载也在这里管")
-                                    .font(.system(size: 13)).foregroundColor(pal.dim)
+                                    .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                             }
                             Spacer()
                             Image(systemName: "chevron.right")
@@ -3072,10 +3430,10 @@ struct SettingsView: View {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(netTesting ? "正在自检…" : "网络自检")
-                                    .font(.system(size: 15, weight: .medium))
+                                    .font(TXFont.font(size: 15, weight: .medium))
                                     .foregroundColor(pal.text)
                                 Text(netResult ?? "测网易云和各音乐源能不能连上")
-                                    .font(.system(size: 13)).foregroundColor(pal.dim)
+                                    .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                                     .lineLimit(3)
                             }
                             Spacer()
@@ -3097,10 +3455,10 @@ struct SettingsView: View {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("打开系统设置")
-                                    .font(.system(size: 15, weight: .medium))
+                                    .font(TXFont.font(size: 15, weight: .medium))
                                     .foregroundColor(pal.text)
                                 Text("无线数据被关掉时在这里打开")
-                                    .font(.system(size: 13)).foregroundColor(pal.dim)
+                                    .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                             }
                             Spacer()
                             Image(systemName: "chevron.right")
@@ -3119,7 +3477,7 @@ struct SettingsView: View {
     private func themeButton(_ value: AppTheme, _ label: String) -> some View {
         Button { app.theme = value } label: {
             Text(label)
-                .font(.system(size: 13, weight: .medium))
+                .font(TXFont.font(size: 13, weight: .medium))
                 .foregroundColor(app.theme == value ? pal.text : pal.dim)
                 .padding(.horizontal, 12)
                 .frame(height: 32)
@@ -3147,7 +3505,7 @@ struct SettingsView: View {
                     Text("想用它需要自己去开放平台申请 AppID 和 PrivateKey；PrivateKey 是密钥，不要填进任何网页或发给别人。")
                     Text("听雪这边继续用扫码登录的账号权限播放，不需要 CLI 也能听。")
                 }
-                .font(.system(size: 14))
+                .font(TXFont.font(size: 14))
                 .foregroundColor(pal.dim)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
@@ -3164,10 +3522,10 @@ struct SettingsView: View {
                         BrandMark(size: 26).foregroundColor(pal.dim)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("听雪")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(TXFont.font(size: 15, weight: .semibold))
                                 .foregroundColor(pal.text)
                             Text("版本 \(bundleVersion)")
-                                .font(.system(size: 13)).foregroundColor(pal.dim)
+                                .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                         }
                         Spacer()
                     }
@@ -3178,10 +3536,10 @@ struct SettingsView: View {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("反馈联系慕容（酷安）")
-                                    .font(.system(size: 15, weight: .medium))
+                                    .font(TXFont.font(size: 15, weight: .medium))
                                     .foregroundColor(pal.text)
                                 Text("有问题或建议，去酷安找慕容反馈")
-                                    .font(.system(size: 12)).foregroundColor(pal.dim)
+                                    .font(TXFont.font(size: 12)).foregroundColor(pal.dim)
                             }
                             Spacer()
                             Image(systemName: "chevron.right")
@@ -3194,7 +3552,7 @@ struct SettingsView: View {
                     Rectangle().fill(pal.hairline).frame(height: 1)
                         .padding(.horizontal, 20)
                     Text("只播放公开内容和你账号有权播放的歌，不解锁 VIP。登录凭据只存在这台设备的钥匙串里。")
-                        .font(.system(size: 13)).foregroundColor(pal.dim)
+                        .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 20).padding(.vertical, 14)
                 }
@@ -3234,15 +3592,15 @@ struct TrackMenuSheet: View {
                         CoverImage(url: track.cover, size: 56, corner: TX.radiusCover)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(track.title)
-                                .font(.system(size: 17, weight: .semibold))
+                                .font(TXFont.font(size: 17, weight: .semibold))
                                 .foregroundColor(pal.text).lineLimit(1)
                             Text(track.album.isEmpty ? track.artist
                                  : "\(track.artist) · \(track.album)")
-                                .font(.system(size: 13)).foregroundColor(pal.dim)
+                                .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                                 .lineLimit(1)
                             if track.isExternal {
                                 Text("\(track.sourceName)歌曲：播放和歌词可以，红心会存进\(app.collectionTitle)。")
-                                    .font(.system(size: 12)).foregroundColor(pal.faint)
+                                    .font(TXFont.font(size: 12)).foregroundColor(pal.faint)
                                     .lineLimit(2)
                             }
                         }
@@ -3341,14 +3699,14 @@ struct TrackMenuSheet: View {
                     if auth.isLoggedIn && !track.isExternal {
                         VStack(alignment: .leading, spacing: 0) {
                             Text("收藏到我的歌单")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(TXFont.font(size: 15, weight: .semibold))
                                 .foregroundColor(pal.text)
                                 .padding(.top, 20).padding(.bottom, 10)
                             HStack(spacing: 8) {
                                 Image(systemName: "magnifyingglass")
                                     .font(.system(size: 15)).foregroundColor(pal.dim)
                                 TextField("搜歌单名", text: $playlistFilter)
-                                    .font(.system(size: 15)).foregroundColor(pal.text)
+                                    .font(TXFont.font(size: 15)).foregroundColor(pal.text)
                             }
                             .padding(.horizontal, 14)
                             .frame(height: 44)
@@ -3356,7 +3714,7 @@ struct TrackMenuSheet: View {
                             .clipShape(RoundedRectangle(cornerRadius: TX.radiusCover))
                             if ownPlaylists.isEmpty {
                                 Text("没有可收藏的自建歌单")
-                                    .font(.system(size: 13)).foregroundColor(pal.dim)
+                                    .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                                     .padding(.vertical, 16)
                             } else {
                                 ForEach(ownPlaylists) { p in
@@ -3419,7 +3777,7 @@ struct TrackMenuSheet: View {
                     .foregroundColor(accent ? pal.accent : pal.dim)
                     .frame(width: 28)
                 Text(label)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(TXFont.font(size: 15, weight: .medium))
                     .foregroundColor(accent ? pal.accent : pal.text)
                 Spacer()
             }
@@ -3497,11 +3855,11 @@ struct CommentsSheet: View {
                             CoverImage(url: track.cover, size: 44, corner: TX.radiusCover)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(track.title)
-                                    .font(.system(size: 16, weight: .semibold))
+                                    .font(TXFont.font(size: 16, weight: .semibold))
                                     .foregroundColor(pal.text).lineLimit(1)
                                 Text(total > 0 ? "\(track.artist) · 共 \(total) 条评论"
                                                : track.artist)
-                                    .font(.system(size: 13)).foregroundColor(pal.dim)
+                                    .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                                     .lineLimit(1)
                             }
                             Spacer()
@@ -3525,7 +3883,7 @@ struct CommentsSheet: View {
                                 if latest.count < total {
                                     Button { Task { await load(reset: false) } } label: {
                                         Text("加载更多评论")
-                                            .font(.system(size: 14, weight: .medium))
+                                            .font(TXFont.font(size: 14, weight: .medium))
                                             .foregroundColor(pal.accent)
                                             .frame(maxWidth: .infinity)
                                             .padding(.vertical, 18)
@@ -3563,10 +3921,10 @@ struct CommentsSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(comment.nickname)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(TXFont.font(size: 13, weight: .semibold))
                         .foregroundColor(pal.text).lineLimit(1)
                     Text(relativeTime(comment.time))
-                        .font(.system(size: 12)).foregroundColor(pal.faint)
+                        .font(TXFont.font(size: 12)).foregroundColor(pal.faint)
                         .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                     Spacer()
                     Button { Task { await toggleLike(comment) } } label: {
@@ -3575,7 +3933,7 @@ struct CommentsSheet: View {
                                   ? "hand.thumbsup.fill" : "hand.thumbsup")
                                 .font(.system(size: 14))
                             Text("\(comment.likedCount + (likedIds.contains(comment.id) ? 1 : 0))")
-                                .font(.system(size: 12))
+                                .font(TXFont.font(size: 12))
                         }
                         .foregroundColor(likedIds.contains(comment.id) ? pal.accent : pal.dim)
                         .lineLimit(1).fixedSize(horizontal: true, vertical: false)
@@ -3587,13 +3945,13 @@ struct CommentsSheet: View {
                 }
                 if !comment.beReplied.isEmpty {
                     Text(comment.beReplied)
-                        .font(.system(size: 13)).foregroundColor(pal.dim)
+                        .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .background(pal.fill)
                         .clipShape(RoundedRectangle(cornerRadius: TX.radiusCover))
                 }
                 Text(comment.content)
-                    .font(.system(size: 15)).foregroundColor(pal.text)
+                    .font(TXFont.font(size: 15)).foregroundColor(pal.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -3607,7 +3965,7 @@ struct CommentsSheet: View {
         HStack(spacing: 10) {
             TextField(auth.isLoggedIn ? "说点什么…" : "扫码登录后可以评论",
                       text: $draft)
-                .font(.system(size: 15))
+                .font(TXFont.font(size: 15))
                 .padding(.horizontal, 14)
                 .frame(height: 44)
                 .background(pal.fill)
@@ -3616,7 +3974,7 @@ struct CommentsSheet: View {
                 .onSubmit { Task { await post() } }
             Button { Task { await post() } } label: {
                 Text(posting ? "发布中" : "发布")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(TXFont.font(size: 15, weight: .semibold))
                     .foregroundColor(.white)
                     .frame(height: 44).padding(.horizontal, 18)
                     .background(pal.accent).clipShape(Capsule())
@@ -3720,10 +4078,10 @@ struct MvView: View {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(info?.name ?? track.title)
-                            .font(.system(size: 18, weight: .bold))
+                            .font(TXFont.font(size: 18, weight: .bold))
                             .foregroundColor(.white).lineLimit(2)
                         Text("\(info?.artist ?? track.artist)\(info.map { " · \($0.playCount) 次播放" } ?? "")")
-                            .font(.system(size: 13))
+                            .font(TXFont.font(size: 13))
                             .foregroundColor(Color.white.opacity(0.7))
                     }
                     Spacer()
@@ -3746,12 +4104,12 @@ struct MvView: View {
                 } else if let err = errorText {
                     VStack(spacing: 12) {
                         Text(err)
-                            .font(.system(size: 15))
+                            .font(TXFont.font(size: 15))
                             .foregroundColor(Color.white.opacity(0.8))
                             .multilineTextAlignment(.center)
                         Button { Task { await load() } } label: {
                             Text("重试")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(TXFont.font(size: 15, weight: .semibold))
                                 .foregroundColor(.white)
                                 .frame(height: 44).padding(.horizontal, 20)
                                 .background(Color.rose).clipShape(Capsule())
@@ -3767,7 +4125,7 @@ struct MvView: View {
                         .padding(.vertical, 64)
                 }
                 Text("MV 播放时歌曲会暂停，关掉 MV 点播放继续听歌")
-                    .font(.system(size: 13))
+                    .font(TXFont.font(size: 13))
                     .foregroundColor(Color.white.opacity(0.6))
                 Spacer()
             }

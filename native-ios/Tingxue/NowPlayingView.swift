@@ -117,7 +117,7 @@ struct NowPlayingView: View {
             .accessibilityLabel("收起播放页")
             Spacer()
             Text(title)
-                .font(.system(size: 12, weight: .bold))
+                .font(TXFont.font(size: 12, weight: .bold))
                 .kerning(2.6)
                 .foregroundColor(pal.dim)
             Spacer()
@@ -126,7 +126,7 @@ struct NowPlayingView: View {
                     Image(systemName: "text.alignleft")
                         .font(.system(size: 15, weight: .semibold))
                     Text("词")
-                        .font(.system(size: 15, weight: .heavy))
+                        .font(TXFont.font(size: 15, weight: .heavy))
                 }
                 .foregroundColor(showLyrics ? pal.accent : pal.text)
                 .frame(height: 44)
@@ -222,7 +222,7 @@ struct NowPlayingView: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(track.title)
-                    .font(.system(size: 22, weight: .heavy))
+                    .font(TXFont.font(size: 22, weight: .heavy))
                     .foregroundColor(pal.text)
                     .lineLimit(1)
                 Button {
@@ -235,7 +235,7 @@ struct NowPlayingView: View {
                     HStack(spacing: 2) {
                         Text(track.album.isEmpty ? track.artist
                              : "\(track.artist) · \(track.album)")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(TXFont.font(size: 15, weight: .medium))
                             .foregroundColor(pal.dim)
                             .lineLimit(1)
                         if let artistId = track.artistId, artistId != 0,
@@ -290,7 +290,7 @@ struct NowPlayingView: View {
                     Image(systemName: "chevron.up")
                         .font(.system(size: 13, weight: .bold))
                     Text("歌词")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(TXFont.font(size: 10, weight: .bold))
                 }
                 .foregroundColor(pal.accent)
                 .frame(width: 40, height: 42)
@@ -350,7 +350,7 @@ struct NowPlayingView: View {
                 previewSub("没有词，也一样好听", emphasized: false)
             } else if let current = current {
                 previewWords(current)
-                    .font(.system(size: 17, weight: .bold))
+                    .font(TXFont.font(size: 17, weight: .bold))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .minimumScaleFactor(0.88)
@@ -384,7 +384,7 @@ struct NowPlayingView: View {
 
     private func previewLine(_ text: String, dim: Bool) -> some View {
         Text(text)
-            .font(.system(size: dim ? 16 : 17, weight: dim ? .semibold : .bold))
+            .font(TXFont.font(size: dim ? 16 : 17, weight: dim ? .semibold : .bold))
             .foregroundColor(dim ? pal.dim : pal.text)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -393,7 +393,7 @@ struct NowPlayingView: View {
 
     private func previewSub(_ text: String, emphasized: Bool) -> some View {
         Text(text)
-            .font(.system(size: 13, weight: emphasized ? .medium : .regular))
+            .font(TXFont.font(size: 13, weight: emphasized ? .medium : .regular))
             .foregroundColor(emphasized ? pal.dim : pal.faint)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -422,7 +422,7 @@ struct NowPlayingView: View {
                         .frame(width: 44, height: 44)
                     if player.mode == .repeatOne {
                         Text("1")
-                            .font(.system(size: 10, weight: .heavy))
+                            .font(TXFont.font(size: 10, weight: .heavy))
                             .foregroundColor(pal.accent)
                             .padding(.top, 6).padding(.trailing, 6)
                     }
@@ -479,7 +479,7 @@ struct NowPlayingView: View {
                         .frame(width: 44, height: 44)
                     if player.queue.count > 0 {
                         Text(player.queue.count > 999 ? "999+" : "\(player.queue.count)")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(TXFont.font(size: 9, weight: .bold))
                             .foregroundColor(.white)
                             .padding(.horizontal, 4)
                             .frame(height: 14)
@@ -544,10 +544,10 @@ struct NowPlayingView: View {
             Button { cycleRate() } label: {
                 VStack(spacing: 3) {
                     Text(rateText)
-                        .font(.system(size: 15, weight: .heavy))
+                        .font(TXFont.font(size: 15, weight: .heavy))
                         .frame(height: 20)
                     Text("倍速")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(TXFont.font(size: 11, weight: .semibold))
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .foregroundColor(player.rate != 1 ? pal.accent : pal.dim)
@@ -617,7 +617,7 @@ struct NowPlayingView: View {
                 .font(.system(size: 19))
                 .frame(height: 20)
             Text(label)
-                .font(.system(size: 11, weight: .semibold))
+                .font(TXFont.font(size: 11, weight: .semibold))
                 .lineLimit(1).minimumScaleFactor(0.8)
         }
         .foregroundColor(active ? pal.accent : pal.dim)
@@ -638,17 +638,17 @@ struct NowPlayingView: View {
                 CoverImage(url: track.cover, size: 44, corner: TX.radiusCover)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.title)
-                        .font(.system(size: 17, weight: .bold))
+                        .font(TXFont.font(size: 17, weight: .bold))
                         .foregroundColor(pal.text).lineLimit(1)
                     Text(track.artist)
-                        .font(.system(size: 13)).foregroundColor(pal.dim)
+                        .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if player.lyrics.contains(where: { !($0.trans ?? "").isEmpty }) {
                     Button { showTrans.toggle() } label: {
                         Text("译")
-                            .font(.system(size: 14, weight: .bold))
+                            .font(TXFont.font(size: 14, weight: .bold))
                             .foregroundColor(showTrans ? pal.accent : pal.dim)
                             .frame(height: 36)
                             .padding(.horizontal, 14)
@@ -739,16 +739,16 @@ struct NowPlayingView: View {
                     withAttributes: attrs)
             }
             drawText(line, y: 1030,
-                     font: .systemFont(ofSize: 52, weight: .bold), color: white)
+                     font: TXFont.uiFont(size: 52, weight: .bold), color: white)
             if !trans.isEmpty {
                 drawText(trans, y: 1140,
-                         font: .systemFont(ofSize: 34, weight: .regular),
+                         font: TXFont.uiFont(size: 34),
                          color: dim)
             }
             drawText("\(track.title) — \(track.artist)", y: 1280,
-                     font: .systemFont(ofSize: 32, weight: .medium), color: dim)
+                     font: TXFont.uiFont(size: 32, weight: .medium), color: dim)
             drawText("听雪", y: 1350,
-                     font: .systemFont(ofSize: 28, weight: .semibold),
+                     font: TXFont.uiFont(size: 28, weight: .semibold),
                      color: UIColor(red: 0xF4 / 255, green: 0x3F / 255,
                                     blue: 0x5E / 255, alpha: 1))
         }
@@ -823,7 +823,7 @@ struct SeekBar: View {
                 Text(duration > 0 ? "-\(fmtTime(max(0, duration - shown)))"
                                   : fmtTime(duration))
             }
-            .font(.system(size: 12, weight: .medium))
+            .font(TXFont.font(size: 12, weight: .medium))
             .foregroundColor(pal.dim)
         }
     }
@@ -848,10 +848,10 @@ struct QueueView: View {
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("播放队列")
-                                .font(.system(size: 17, weight: .bold))
+                                .font(TXFont.font(size: 17, weight: .bold))
                                 .foregroundColor(pal.text)
                             Text("\(player.queue.count) 首 · \(player.mode.label)")
-                                .font(.system(size: 13)).foregroundColor(pal.dim)
+                                .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                         }
                         Spacer()
                         if !player.queue.isEmpty {
@@ -860,7 +860,7 @@ struct QueueView: View {
                                 app.toast("队列已清空")
                             } label: {
                                 Text("清空")
-                                    .font(.system(size: 14, weight: .medium))
+                                    .font(TXFont.font(size: 14, weight: .medium))
                                     .foregroundColor(pal.accent)
                                     .frame(height: 40)
                                     .padding(.horizontal, 12)
@@ -881,7 +881,7 @@ struct QueueView: View {
                         if player.queue.count > showCount {
                             Button { showCount += 100 } label: {
                                 Text("显示更多（还有 \(player.queue.count - showCount) 首）")
-                                    .font(.system(size: 14, weight: .medium))
+                                    .font(TXFont.font(size: 14, weight: .medium))
                                     .foregroundColor(pal.accent)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 18)
@@ -915,7 +915,7 @@ struct QueueView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(track.title)
                             .font(isCurrent
-                                  ? .system(size: 15, weight: .semibold) : TXFont.song)
+                                  ? TXFont.font(size: 15, weight: .semibold) : TXFont.song)
                             .foregroundColor(isCurrent ? pal.accent : pal.text)
                             .lineLimit(1)
                         Text(track.artist)

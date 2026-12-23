@@ -46,6 +46,16 @@
 	<array>
 		<string>audio</string>
 	</array>
+	<!-- 全局字体寒蝉圆黑体 ChillRoundGothic（SIL OFL 1.1）：子集 ttf 由
+	     CI 构建脚本现场下载官方字体子集化后打进包根目录
+	     （scripts/fetch-fonts.py），授权见包内 OFL.txt。 -->
+	<key>UIAppFonts</key>
+	<array>
+		<string>ChillRoundGothic_Regular.ttf</string>
+		<string>ChillRoundGothic_Medium.ttf</string>
+		<string>ChillRoundGothic_Bold.ttf</string>
+		<string>ChillRoundGothic_Heavy.ttf</string>
+	</array>
 	<!-- ATS：酷狗搜索接口只有 http（https 实测被远端断开）、部分音频流为 http，
 	     必须全放行；同时把已知明文域名逐个写例外，双保险（任一层被改动另一层仍通）。
 	     封面/酷我已升 https，不再依赖明文。只播公开可播内容。 -->

@@ -34,6 +34,7 @@ data class Track(
     val fee: Int = 0,              // 网易云 fee（1=VIP 标），与空间版一致
     val artistId: Long = 0,        // 网易云歌手 id（歌手页）
     val mvId: Long = 0,
+    val playCount: Int = 0,        // 听歌排行次数（1.0.13 独立字段，固定右列展示，不再拼进专辑名）
 ) {
     val key: String get() = "${source.id}:$sid"
 
@@ -44,6 +45,7 @@ data class Track(
         put("reason", reason); put("greyed", greyed)
         put("albumId", albumId); put("albumAudioId", albumAudioId)
         put("fee", fee); put("artistId", artistId); put("mvId", mvId)
+        put("playCount", playCount)
     }
 
     companion object {
@@ -63,6 +65,7 @@ data class Track(
             fee = o.optInt("fee"),
             artistId = o.optLong("artistId"),
             mvId = o.optLong("mvId"),
+            playCount = o.optInt("playCount"),
         )
     }
 }

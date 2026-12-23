@@ -338,13 +338,43 @@ struct TXPalette {
     }
 }
 
-// 字号阶梯照 theme.css .t-page/.t-section/.t-song/.t-sub/.t-caption
+// 全局字体：寒蝉圆黑体 ChillRoundGothic（SIL OFL 1.1，免费商用；
+// 源 github.com/Warren2060/ChillRoundGothic，与空间版 fonts.ts 同一字体）。
+// 四档字重 400/500/700/900 = Regular/Medium/Bold/Heavy，子集 ttf 由
+// CI 构建脚本现场下载官方字体子集化后打进包（scripts/fetch-fonts.py，
+// Info.plist UIAppFonts 注册，授权见 Tingxue/Fonts/OFL.txt）。
+// 标题、正文、按钮、列表、数字、英文统一用它；生僻字由系统字体回退。
+// SF Symbol 图标仍用 .system（符号字形不在寒蝉里，换了会丢图标）。
+// 字号阶梯照 theme.css .t-page/.t-section/.t-song/.t-sub/.t-caption。
 enum TXFont {
-    static let page = Font.system(size: 28, weight: .bold)       // 750
-    static let section = Font.system(size: 19, weight: .bold)    // 700
-    static let song = Font.system(size: 15, weight: .medium)     // 500
-    static let sub = Font.system(size: 13)
-    static let caption = Font.system(size: 12)
+    /// 字重映射照空间版：600→700、800→900，细于 400 的档位归 400。
+    static func name(for weight: Font.Weight) -> String {
+        if weight == .medium { return "ChillRoundGothic_Medium" }
+        if weight == .semibold || weight == .bold {
+            return "ChillRoundGothic_Bold"
+        }
+        if weight == .heavy || weight == .black {
+            return "ChillRoundGothic_Heavy"
+        }
+        return "ChillRoundGothic_Regular"
+    }
+
+    static func font(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        Font.custom(name(for: weight), size: size)
+    }
+
+    /// UIKit 侧（歌词海报绘制）：拿不到子集字体时回退系统字体，不崩。
+    static func uiFont(size: CGFloat, weight: Font.Weight = .regular) -> UIFont {
+        UIFont(name: name(for: weight), size: size)
+            ?? UIFont.systemFont(ofSize: size)
+    }
+
+    static let page = font(size: 28, weight: .bold)       // 750→700
+    static let section = font(size: 19, weight: .bold)    // 700
+    static let song = font(size: 15, weight: .medium)     // 500
+    static let body = font(size: 15)                      // 400，未显式设字体的文字
+    static let sub = font(size: 13)
+    static let caption = font(size: 12)
 }
 
 // MARK: - 统一设计令牌（与安卓 Tx / 空间版 theme.css 同一口径）

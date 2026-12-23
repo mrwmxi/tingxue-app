@@ -17,6 +17,11 @@
 		655520DED3D330E7CFAF5126 /* Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06DBF74DF108A008E9BDE84E /* Views.swift */; };
 		56A250F128247E70AD1DC165 /* NowPlayingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11D1DA02AE772F935AD4DB36 /* NowPlayingView.swift */; };
 		99810209AD4FE3320BC122AD /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 58F02208A1E6A99468703A4E /* Assets.xcassets */; };
+		E7868C3C51E141BE4CC663F3 /* ChillRoundGothic_Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 738258FD03E7352EF45B68D2 /* ChillRoundGothic_Regular.ttf */; };
+		E28028DBF704742D627CDAC3 /* ChillRoundGothic_Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 97BF87DA9B9C44188A39C83B /* ChillRoundGothic_Medium.ttf */; };
+		D89A45A24BF22B71584527F8 /* ChillRoundGothic_Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 0E880F44ACA811E79900467D /* ChillRoundGothic_Bold.ttf */; };
+		9D2E29ABF54E470BCB2DF96C /* ChillRoundGothic_Heavy.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 45DFDE8CAA8DE7E397B2AA7D /* ChillRoundGothic_Heavy.ttf */; };
+		49A4FE86377CE9486DC01B19 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 78FDE76A77BC447F5C75F32F /* OFL.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -32,6 +37,11 @@
 		11D1DA02AE772F935AD4DB36 /* NowPlayingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingView.swift; sourceTree = "<group>"; };
 		5DE24A0370BF41BA5A41E4BE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		58F02208A1E6A99468703A4E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		738258FD03E7352EF45B68D2 /* ChillRoundGothic_Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fonts/ChillRoundGothic_Regular.ttf; sourceTree = "<group>"; };
+		97BF87DA9B9C44188A39C83B /* ChillRoundGothic_Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fonts/ChillRoundGothic_Medium.ttf; sourceTree = "<group>"; };
+		0E880F44ACA811E79900467D /* ChillRoundGothic_Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fonts/ChillRoundGothic_Bold.ttf; sourceTree = "<group>"; };
+		45DFDE8CAA8DE7E397B2AA7D /* ChillRoundGothic_Heavy.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fonts/ChillRoundGothic_Heavy.ttf; sourceTree = "<group>"; };
+		78FDE76A77BC447F5C75F32F /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Fonts/OFL.txt; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -66,6 +76,11 @@
 				06DBF74DF108A008E9BDE84E /* Views.swift */,
 				11D1DA02AE772F935AD4DB36 /* NowPlayingView.swift */,
 				58F02208A1E6A99468703A4E /* Assets.xcassets */,
+				738258FD03E7352EF45B68D2 /* ChillRoundGothic_Regular.ttf */,
+				97BF87DA9B9C44188A39C83B /* ChillRoundGothic_Medium.ttf */,
+				0E880F44ACA811E79900467D /* ChillRoundGothic_Bold.ttf */,
+				45DFDE8CAA8DE7E397B2AA7D /* ChillRoundGothic_Heavy.ttf */,
+				78FDE76A77BC447F5C75F32F /* OFL.txt */,
 				5DE24A0370BF41BA5A41E4BE /* Info.plist */,
 			);
 			path = Tingxue;
@@ -139,6 +154,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				99810209AD4FE3320BC122AD /* Assets.xcassets in Resources */,
+				E7868C3C51E141BE4CC663F3 /* ChillRoundGothic_Regular.ttf in Resources */,
+				E28028DBF704742D627CDAC3 /* ChillRoundGothic_Medium.ttf in Resources */,
+				D89A45A24BF22B71584527F8 /* ChillRoundGothic_Bold.ttf in Resources */,
+				9D2E29ABF54E470BCB2DF96C /* ChillRoundGothic_Heavy.ttf in Resources */,
+				49A4FE86377CE9486DC01B19 /* OFL.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -210,7 +230,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 112;
+				CURRENT_PROJECT_VERSION = 113;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Tingxue/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -218,7 +238,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.12;
+				MARKETING_VERSION = 1.0.13;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tingxue.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -233,7 +253,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 112;
+				CURRENT_PROJECT_VERSION = 113;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Tingxue/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -241,7 +261,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.12;
+				MARKETING_VERSION = 1.0.13;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tingxue.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

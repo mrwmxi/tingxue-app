@@ -49,6 +49,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -192,13 +193,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** 底部悬浮 Tab（空间版）：首页 / 搜索 / 歌单 / 收藏 / 设置。下载并入收藏，登录并入设置。 */
+/** 底部悬浮 Tab：首页 / 搜索 / 歌单 / 收藏 / 我的（1.0.13）。
+ *  设置收进「我的」主页入口（二级页），下载并入收藏，登录在主页。 */
 private enum class Tab(val label: String) {
-    HOME("首页"), SEARCH("搜索"), PLAYLISTS("歌单"), FAVORITES("收藏"), SETTINGS("设置")
+    HOME("首页"), SEARCH("搜索"), PLAYLISTS("歌单"), FAVORITES("收藏"), ME("我的")
 }
 
 /**
- * 主页面（首页/搜索/歌单/收藏/设置）大标题顶部留白（1.0.11）：
+ * 主页面（首页/搜索/歌单/收藏/我的）大标题顶部留白（1.0.11）：
  * 状态栏 inset 之外再留 20dp（空间版主列 pt-4 + 页头 pt-1）。
  * 此前写成 Spacer(Modifier.height(24.dp).statusBarsPadding())，
  * height 在外层把总高钉死 24dp、inset 被吞，沉浸式后大标题
@@ -280,6 +282,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
     var fmMode by remember { mutableStateOf(false) }
     var rankWeekly by remember { mutableStateOf(true) }
     var showQueue by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
 
     var profile by remember { mutableStateOf(Store.profile) }
     var likedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -558,7 +561,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
 
     fun openFm() {
         if (profile == null) {
-            showToast("私人 FM 要先扫码登录"); tab = Tab.SETTINGS; return
+            showToast("私人 FM 要先扫码登录"); tab = Tab.ME; return
         }
         showToast("正在打开私人 FM…")
         scope.launch {
@@ -656,9 +659,11 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
         else collectionTracks.any { it.key == track.key }
 
     BackHandler(enabled = showPlayer || collection != null || showChristmasList ||
-        openPlaylist != null || artistDetail != null || albumDetail != null || tab != Tab.HOME) {
+        openPlaylist != null || artistDetail != null || albumDetail != null ||
+        showSettings || tab != Tab.HOME) {
         when {
             showPlayer -> showPlayer = false
+            showSettings -> showSettings = false
             artistDetail != null -> artistDetail = null
             albumDetail != null -> albumDetail = null
             collection != null -> collection = null
@@ -728,6 +733,34 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                     onShuffle = { playAllShuffled(it) },
                     onHeart = { onLike(it) }, onMenu = { menuTrack = it },
                 )
+                showSettings -> SettingsScreen(
+                    profile = profile,
+                    darkTheme = darkTheme,
+                    snow = snow, vinyl = vinyl, glow = glow,
+                    enabledSources = enabledSources,
+                    br = brState,
+                    downloadCount = downloads.size,
+                    downloadSize = Downloads.totalSize(),
+                    onBack = { showSettings = false },
+                    onThemeChange = onThemeChange,
+                    onSnowChange = { snow = it; Store.snowEnabled = it },
+                    onVinylChange = { vinyl = it; Store.vinylEnabled = it },
+                    onGlowChange = { glow = it; Store.glowEnabled = it },
+                    onSourcesChange = { enabledSources = it; Store.enabledSources = it },
+                    onBrChange = {
+                        brState = it; Store.br = it
+                        showToast("音质已切换，下一首生效")
+                    },
+                    onLogin = { showLogin = true },
+                    onLogout = {
+                        Store.logout()
+                        profile = null; playlists = emptyList(); daily = emptyList(); likedIds = emptySet()
+                        showSettings = false
+                        showToast("已退出登录")
+                    },
+                    onOpenDownloads = { showSettings = false; tab = Tab.FAVORITES },
+                    onToast = { showToast(it) },
+                )
                 else -> when (tab) {
                     Tab.HOME -> HomeScreen(
                         profile = profile,
@@ -740,7 +773,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                         accountLoading = accountLoading,
                         playback = playback,
                         hearted = { hearted(it) },
-                        onAvatar = { tab = Tab.SETTINGS },
+                        onAvatar = { tab = Tab.ME },
                         onSearchTab = { tab = Tab.SEARCH },
                         onChristmas = { openChristmas() },
                         onDailyCard = { openDailyCollection() },
@@ -789,7 +822,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                         },
                         onSearch = { doSearch(query) },
                         onHot = { doSearch(it) },
-                        onAvatar = { tab = Tab.SETTINGS },
+                        onAvatar = { tab = Tab.ME },
                         playback = playback,
                         hearted = { hearted(it) },
                         onPlay = { list, tr -> fmMode = false; playFromList(list, tr) },
@@ -810,7 +843,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                         playback = playback,
                         hearted = { hearted(it) },
                         onLogin = { showLogin = true },
-                        onAvatar = { tab = Tab.SETTINGS },
+                        onAvatar = { tab = Tab.ME },
                         onOpen = { openPlaylistDetail(it) },
                         onBack = { openPlaylist = null },
                         onPlay = { list, tr -> fmMode = false; playFromList(list, tr) },
@@ -831,7 +864,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                         playback = playback,
                         hearted = { hearted(it) },
                         onLogin = { showLogin = true },
-                        onAvatar = { tab = Tab.SETTINGS },
+                        onAvatar = { tab = Tab.ME },
                         onOpenLiked = {
                             playlists.firstOrNull { it.isLiked }
                                 ?.let { openPlaylistDetail(it) }
@@ -845,31 +878,22 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                         onLocalTracks = { localTracks = it },
                         onToast = { showToast(it) },
                     )
-                    Tab.SETTINGS -> SettingsScreen(
+                    Tab.ME -> ProfileScreen(
                         profile = profile,
-                        darkTheme = darkTheme,
-                        snow = snow, vinyl = vinyl, glow = glow,
-                        enabledSources = enabledSources,
-                        br = brState,
-                        downloadCount = downloads.size,
-                        downloadSize = Downloads.totalSize(),
-                        onThemeChange = onThemeChange,
-                        onSnowChange = { snow = it; Store.snowEnabled = it },
-                        onVinylChange = { vinyl = it; Store.vinylEnabled = it },
-                        onGlowChange = { glow = it; Store.glowEnabled = it },
-                        onSourcesChange = { enabledSources = it; Store.enabledSources = it },
-                        onBrChange = {
-                            brState = it; Store.br = it
-                            showToast("音质已切换，下一首生效")
-                        },
+                        playlists = playlists,
+                        likedCount = likedIds.size,
+                        localRecent = recentTracks,
+                        accountLoading = accountLoading,
+                        playback = playback,
+                        hearted = { hearted(it) },
                         onLogin = { showLogin = true },
-                        onLogout = {
-                            Store.logout()
-                            profile = null; playlists = emptyList(); daily = emptyList(); likedIds = emptySet()
-                            showToast("已退出登录")
-                        },
-                        onOpenDownloads = { tab = Tab.FAVORITES },
-                        onToast = { showToast(it) },
+                        onOpenSettings = { showSettings = true },
+                        onOpenPlaylist = { openPlaylistDetail(it) },
+                        onGoPlaylists = { tab = Tab.PLAYLISTS },
+                        onRecent = { openRecent() },
+                        onRank = { openRank() },
+                        onPlay = { list, tr -> fmMode = false; playFromList(list, tr) },
+                        onHeart = { onLike(it) }, onMenu = { menuTrack = it },
                     )
                 }
             }
@@ -898,6 +922,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
             }
             TabCapsule(tab = tab, onSelect = { t ->
                 tab = t
+                showSettings = false
                 collection = null
                 showChristmasList = false
                 artistDetail = null; albumDetail = null
@@ -1169,7 +1194,7 @@ private fun TabCapsule(tab: Tab, onSelect: (Tab) -> Unit) {
         Tab.SEARCH to ("搜索" to Icons.Filled.Search),
         Tab.PLAYLISTS to ("歌单" to Icons.Filled.Album),
         Tab.FAVORITES to ("收藏" to Icons.Filled.Favorite),
-        Tab.SETTINGS to ("设置" to Icons.Filled.Settings),
+        Tab.ME to ("我的" to Icons.Filled.Person),
     )
     Row(
         Modifier.fillMaxWidth().height(56.dp)
@@ -1220,8 +1245,10 @@ private fun ArtistScreen(
     onFollow: (Long, Boolean) -> Unit,
     onLogin: () -> Unit,
 ) {
-    val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+    // 二级页单滚动（1.0.13）：整页一个 LazyColumn
+    LazyColumn(Modifier.fillMaxSize()) {
+      item(key = "artist-top") {
+        Column {
         Row(
             Modifier.padding(start = 16.dp, end = 20.dp).statusBarsPadding().padding(top = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1235,8 +1262,12 @@ private fun ArtistScreen(
                 if (loading) CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 else Text("歌手页加载失败", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        } else {
+        }
+        }
+      }
+      if (detail != null) {
         val a = detail.artist
+        item(key = "artist-head-${a.id}") {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CoverImage(a.cover, 96.dp, radius = 999.dp)
@@ -1268,27 +1299,42 @@ private fun ArtistScreen(
                     overflow = TextOverflow.Ellipsis)
             }
         }
+        }
         if (detail.hotSongs.isNotEmpty()) {
-            SectionHeader("热门歌曲", modifier = Modifier.padding(horizontal = 20.dp))
-            Row(Modifier.padding(horizontal = 20.dp)) {
-                PillButton("播放全部", Icons.Filled.PlayArrow, filled = true) {
-                    detail.hotSongs.firstOrNull { it.playable }?.let { onPlay(detail.hotSongs, it) }
+            item(key = "artist-hot-head") {
+                Column {
+                    SectionHeader("热门歌曲", modifier = Modifier.padding(horizontal = 20.dp))
+                    Row(Modifier.padding(horizontal = 20.dp)) {
+                        PillButton("播放全部", Icons.Filled.PlayArrow, filled = true) {
+                            detail.hotSongs.firstOrNull { it.playable }
+                                ?.let { onPlay(detail.hotSongs, it) }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        PillButton("随机", Icons.Filled.Shuffle, filled = false) {
+                            onShuffle(detail.hotSongs)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
-                Spacer(Modifier.width(10.dp))
-                PillButton("随机", Icons.Filled.Shuffle, filled = false) { onShuffle(detail.hotSongs) }
             }
-            Spacer(Modifier.height(8.dp))
-            detail.hotSongs.forEachIndexed { i, tr ->
-                TrackRow(
-                    track = tr, index = i,
-                    isCurrent = playback.current?.key == tr.key,
-                    hearted = hearted(tr),
-                    onPlay = { onPlay(detail.hotSongs, tr) },
-                    onHeart = { onHeart(tr) }, onMenu = { onMenu(tr) },
-                )
+            itemsIndexed(
+                detail.hotSongs,
+                key = { i, tr -> "artist-hot-$i-${tr.key}" },
+            ) { i, tr ->
+                Column {
+                    TrackRow(
+                        track = tr, index = i,
+                        isCurrent = playback.current?.key == tr.key,
+                        hearted = hearted(tr),
+                        onPlay = { onPlay(detail.hotSongs, tr) },
+                        onHeart = { onHeart(tr) }, onMenu = { onMenu(tr) },
+                    )
+                }
             }
         }
         if (detail.albums.isNotEmpty()) {
+            item(key = "artist-albums") {
+                Column {
             Spacer(Modifier.height(24.dp))
             SectionHeader("专辑", modifier = Modifier.padding(horizontal = 20.dp))
             PlaylistGrid(
@@ -1304,9 +1350,11 @@ private fun ArtistScreen(
                 },
                 onOpen = { onAlbum(it) },
             )
+                }
+            }
         }
-        Spacer(Modifier.height(28.dp))
-        }
+        item(key = "artist-bottom") { Spacer(Modifier.height(28.dp)) }
+      }
     }
 }
 
@@ -1323,8 +1371,10 @@ private fun AlbumScreen(
     onMenu: (Track) -> Unit,
     onArtist: (Long) -> Unit,
 ) {
-    val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+    // 二级页单滚动（1.0.13）：整页一个 LazyColumn
+    LazyColumn(Modifier.fillMaxSize()) {
+      item(key = "album-top") {
+        Column {
         Row(
             Modifier.padding(start = 16.dp, end = 20.dp).statusBarsPadding().padding(top = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1338,9 +1388,13 @@ private fun AlbumScreen(
                 if (loading) CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 else Text("专辑加载失败", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        } else {
+        }
+        }
+      }
+      if (detail != null) {
         val al = detail.first
         val albumTracks = detail.second
+        item(key = "album-head-${al.id}") {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             Row {
                 CoverImage(al.cover, 112.dp, radius = Tx.radiusCard)
@@ -1384,17 +1438,23 @@ private fun AlbumScreen(
                 PillButton("随机", Icons.Filled.Shuffle, filled = false) { onShuffle(albumTracks) }
             }
         }
-        albumTracks.forEachIndexed { i, tr ->
-            TrackRow(
-                track = tr, index = i,
-                isCurrent = playback.current?.key == tr.key,
-                hearted = hearted(tr),
-                onPlay = { onPlay(albumTracks, tr) },
-                onHeart = { onHeart(tr) }, onMenu = { onMenu(tr) },
-            )
         }
-        Spacer(Modifier.height(28.dp))
+        itemsIndexed(
+            albumTracks,
+            key = { i, tr -> "album-$i-${tr.key}" },
+        ) { i, tr ->
+            Column {
+                TrackRow(
+                    track = tr, index = i,
+                    isCurrent = playback.current?.key == tr.key,
+                    hearted = hearted(tr),
+                    onPlay = { onPlay(albumTracks, tr) },
+                    onHeart = { onHeart(tr) }, onMenu = { onMenu(tr) },
+                )
+            }
         }
+        item(key = "album-bottom") { Spacer(Modifier.height(28.dp)) }
+      }
     }
 }
 
@@ -1403,35 +1463,40 @@ data class GridItem(val id: Long, val name: String, val cover: String, val sub: 
 @Composable
 private fun PlaylistGrid(items: List<GridItem>, onOpen: (Long) -> Unit) {
     // 空间版：mobile 3 列，列距 16，行距 24，封面圆角 12，名 14 medium，副 12 dim
-    Column(
+    // 长列表页请用 PlaylistGridRow 逐行进 LazyColumn（单滚动，1.0.13），
+    // 本组件只给短网格（主页 Top6 / 歌手专辑 / 圣诞歌单）用。
+    Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        items.chunked(3).forEach { row -> PlaylistGridRow(row, onOpen) }
+    }
+}
+
+@Composable
+private fun PlaylistGridRow(row: List<GridItem>, onOpen: (Long) -> Unit) {
+    Row(
         Modifier.padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        items.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                row.forEach { item ->
-                    Column(
-                        Modifier.weight(1f).pressClickable { onOpen(item.id) }
-                    ) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                            CoverImage(item.cover, 120.dp, radius = Tx.radiusCover,
-                                modifier = Modifier.fillMaxSize())
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(item.name, fontSize = 14.sp, lineHeight = 19.sp,
-                            fontWeight = FontWeight.Medium, maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurface)
-                        if (item.sub.isNotEmpty()) {
-                            Text(item.sub, fontSize = 12.sp, lineHeight = 16.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+        row.forEach { item ->
+            Column(
+                Modifier.weight(1f).pressClickable { onOpen(item.id) }
+            ) {
+                Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                    CoverImage(item.cover, 120.dp, radius = Tx.radiusCover,
+                        modifier = Modifier.fillMaxSize())
                 }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                Spacer(Modifier.height(8.dp))
+                Text(item.name, fontSize = 14.sp, lineHeight = 19.sp,
+                    fontWeight = FontWeight.Medium, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface)
+                if (item.sub.isNotEmpty()) {
+                    Text(item.sub, fontSize = 12.sp, lineHeight = 16.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
+        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 
@@ -2389,71 +2454,105 @@ private fun CollectionScreen(
     onHeart: (Track) -> Unit,
     onMenu: (Track) -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Row(
-            Modifier.padding(start = 16.dp, end = 20.dp).statusBarsPadding().padding(top = 24.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CircleButton(onClick = onBack, sizeDp = 44) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回",
-                    tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(Tx.iconBar))
-            }
-        }
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-            Text(state.title, fontSize = 28.sp, lineHeight = 34.sp,
-                fontWeight = FontWeight(750), color = MaterialTheme.colorScheme.onSurface)
-            if (state.subtitle.isNotEmpty()) {
-                Text(state.subtitle, fontSize = 13.sp, lineHeight = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (state.kind == "record") {
-                Spacer(Modifier.height(14.dp))
-                Segmented(
-                    options = listOf("最近一周", "全部时间"),
-                    selected = if (rankWeekly) 0 else 1,
-                ) { onRankToggle(it == 0) }
-            }
-            if (state.tracks.isNotEmpty()) {
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PillButton("播放全部", Icons.Filled.PlayArrow, filled = true) {
-                        state.tracks.firstOrNull { it.playable }?.let { onPlay(state.tracks, it) }
+    // 二级页单滚动（1.0.13）：整页只有一个 LazyColumn，
+    // 头部/状态/曲目都是它的 item，不再 Column(verticalScroll)+全量 forEach。
+    LazyColumn(Modifier.fillMaxSize()) {
+        item(key = "collection-head") {
+            Column {
+                Row(
+                    Modifier.padding(start = 16.dp, end = 20.dp)
+                        .statusBarsPadding().padding(top = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircleButton(onClick = onBack, sizeDp = 44) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(Tx.iconBar))
                     }
-                    PillButton("随机", Icons.Filled.Shuffle, filled = false) {
-                        onShuffle(state.tracks)
+                }
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                    Text(state.title, fontSize = 28.sp, lineHeight = 34.sp,
+                        fontWeight = FontWeight(750),
+                        color = MaterialTheme.colorScheme.onSurface)
+                    if (state.subtitle.isNotEmpty()) {
+                        Text(state.subtitle, fontSize = 13.sp, lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (state.kind == "record") {
+                        Spacer(Modifier.height(14.dp))
+                        Segmented(
+                            options = listOf("最近一周", "全部时间"),
+                            selected = if (rankWeekly) 0 else 1,
+                        ) { onRankToggle(it == 0) }
+                    }
+                    if (state.tracks.isNotEmpty()) {
+                        Spacer(Modifier.height(16.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PillButton("播放全部", Icons.Filled.PlayArrow, filled = true) {
+                                state.tracks.firstOrNull { it.playable }
+                                    ?.let { onPlay(state.tracks, it) }
+                            }
+                            PillButton("随机", Icons.Filled.Shuffle, filled = false) {
+                                onShuffle(state.tracks)
+                            }
+                        }
                     }
                 }
             }
         }
         when {
-            state.loading -> Box(
-                Modifier.fillMaxWidth().padding(top = 60.dp), Alignment.Center,
-            ) { CircularProgressIndicator(color = MaterialTheme.colorScheme.primary) }
-            state.needLogin -> Column(
-                Modifier.padding(horizontal = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(state.emptyText, fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(16.dp))
-                PillButton("扫码登录", Icons.Filled.QrCodeScanner, filled = true, onClick = onLogin)
+            state.loading -> item(key = "collection-loading") {
+                Box(
+                    Modifier.fillMaxWidth().padding(top = 60.dp), Alignment.Center,
+                ) { CircularProgressIndicator(color = MaterialTheme.colorScheme.primary) }
             }
-            state.tracks.isEmpty() -> Text(
-                state.emptyText, fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
-            )
-            else -> state.tracks.forEachIndexed { i, tr ->
-                TrackRow(
-                    track = tr, index = i,
-                    isCurrent = playback.current?.key == tr.key,
-                    hearted = hearted(tr),
-                    onPlay = { onPlay(state.tracks, tr) },
-                    onHeart = { onHeart(tr) }, onMenu = { onMenu(tr) },
+            state.needLogin -> item(key = "collection-login") {
+                Column(
+                    Modifier.padding(horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(state.emptyText, fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(16.dp))
+                    PillButton("扫码登录", Icons.Filled.QrCodeScanner,
+                        filled = true, onClick = onLogin)
+                }
+            }
+            state.tracks.isEmpty() -> item(key = "collection-empty") {
+                Text(
+                    state.emptyText, fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
                 )
             }
+            else -> itemsIndexed(
+                state.tracks,
+                key = { i, tr -> "collection-${state.kind}-$i-${tr.key}" },
+            ) { trackIndex, tr ->
+                Column {
+                    if (state.kind == "record") {
+                        // 排行行（1.0.13）：真实封面 + 名次 + 固定右列次数，
+                        // 无粉色横条；红心收进「更多」菜单，右列不被挤压。
+                        TrackRow(
+                            track = tr, index = trackIndex,
+                            isCurrent = playback.current?.key == tr.key,
+                            hearted = hearted(tr), showPlayCount = true,
+                            onPlay = { onPlay(state.tracks, tr) },
+                            onMenu = { onMenu(tr) },
+                        )
+                    } else {
+                        TrackRow(
+                            track = tr, index = trackIndex,
+                            isCurrent = playback.current?.key == tr.key,
+                            hearted = hearted(tr),
+                            onPlay = { onPlay(state.tracks, tr) },
+                            onHeart = { onHeart(tr) }, onMenu = { onMenu(tr) },
+                        )
+                    }
+                }
+            }
         }
-        Spacer(Modifier.height(28.dp))
+        item(key = "collection-bottom") { Spacer(Modifier.height(28.dp)) }
     }
 }
 
@@ -2502,7 +2601,10 @@ private fun ChristmasListScreen(
     onHeart: (Track) -> Unit,
     onMenu: (Track) -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    // 二级页单滚动（1.0.13）：整页一个 LazyColumn
+    LazyColumn(Modifier.fillMaxSize()) {
+      item(key = "christmas-head") {
+        Column {
         Box(
             Modifier.fillMaxWidth()
                 .background(
@@ -2548,26 +2650,36 @@ private fun ChristmasListScreen(
                 }
             }
         }
-        songs.forEachIndexed { i, tr ->
-            TrackRow(
-                track = tr, index = i,
-                isCurrent = playback.current?.key == tr.key,
-                hearted = hearted(tr),
-                onPlay = { onPlay(songs, tr) },
-                onHeart = { onHeart(tr) }, onMenu = { onMenu(tr) },
-            )
         }
-        Column(Modifier.padding(horizontal = 20.dp)) {
-            Spacer(Modifier.height(28.dp))
-            SectionHeader("圣诞歌单", action = "网易云现搜")
+      }
+        itemsIndexed(songs, key = { i, tr -> "christmas-$i-${tr.key}" }) { i, tr ->
+            Column {
+                TrackRow(
+                    track = tr, index = i,
+                    isCurrent = playback.current?.key == tr.key,
+                    hearted = hearted(tr),
+                    onPlay = { onPlay(songs, tr) },
+                    onHeart = { onHeart(tr) }, onMenu = { onMenu(tr) },
+                )
+            }
         }
-        PlaylistGrid(
-            items = playlists.map {
-                GridItem(it.id, it.name, it.cover, "${it.trackCount} 首")
-            },
-            onOpen = { id -> playlists.firstOrNull { it.id == id }?.let { onOpen(it) } },
-        )
-        Spacer(Modifier.height(28.dp))
+        item(key = "christmas-playlists") {
+            Column {
+                Column(Modifier.padding(horizontal = 20.dp)) {
+                    Spacer(Modifier.height(28.dp))
+                    SectionHeader("圣诞歌单", action = "网易云现搜")
+                }
+                PlaylistGrid(
+                    items = playlists.map {
+                        GridItem(it.id, it.name, it.cover, "${it.trackCount} 首")
+                    },
+                    onOpen = { id ->
+                        playlists.firstOrNull { it.id == id }?.let { onOpen(it) }
+                    },
+                )
+                Spacer(Modifier.height(28.dp))
+            }
+        }
     }
 }
 
@@ -2957,7 +3069,10 @@ private fun PlaylistsScreen(
         it.name.contains(q.trim(), ignoreCase = true) ||
             it.creator.contains(q.trim(), ignoreCase = true)
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    // 单滚动（1.0.13）：数百个歌单逐行进 LazyColumn，不再全量组合
+    LazyColumn(Modifier.fillMaxSize()) {
+      item(key = "playlists-head") {
+        Column {
         TopSafeSpacer()
         PageHeader("我的歌单", "", profile?.avatar ?: "", onAvatar)
         Column(Modifier.padding(horizontal = 20.dp)) {
@@ -2990,25 +3105,37 @@ private fun PlaylistsScreen(
                 }
             }
         }
-        if (profile != null && shown.isNotEmpty()) {
-            Spacer(Modifier.height(20.dp))
-            PlaylistGrid(
-                items = shown.map {
-                    GridItem(it.id, it.name, it.cover,
-                        listOfNotNull(
-                            "${it.trackCount} 首",
-                            it.playCount.takeIf { c -> c > 0 }?.let { c -> "${fmtCount(c)} 播放" },
-                            it.creator.takeIf { c -> c.isNotEmpty() && !it.mine },
-                        ).joinToString(" · "))
-                },
-                onOpen = { id -> shown.firstOrNull { it.id == id }?.let { onOpen(it) } },
-            )
-        } else if (profile != null && q.isNotBlank()) {
-            Text("没有匹配的歌单", fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp))
         }
-        Spacer(Modifier.height(28.dp))
+      }
+        if (profile != null && shown.isNotEmpty()) {
+            item(key = "playlists-grid-top") { Spacer(Modifier.height(20.dp)) }
+            val gridItems = shown.map {
+                GridItem(it.id, it.name, it.cover,
+                    listOfNotNull(
+                        "${it.trackCount} 首",
+                        it.playCount.takeIf { c -> c > 0 }?.let { c -> "${fmtCount(c)} 播放" },
+                        it.creator.takeIf { c -> c.isNotEmpty() && !it.mine },
+                    ).joinToString(" · "))
+            }
+            itemsIndexed(
+                gridItems.chunked(3),
+                key = { i, row -> "playlists-row-$i-${row.firstOrNull()?.id ?: 0}" },
+            ) { _, row ->
+                Column {
+                    PlaylistGridRow(row) { id ->
+                        shown.firstOrNull { it.id == id }?.let { onOpen(it) }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
+        } else if (profile != null && q.isNotBlank()) {
+            item(key = "playlists-empty") {
+                Text("没有匹配的歌单", fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp))
+            }
+        }
+        item(key = "playlists-bottom") { Spacer(Modifier.height(28.dp)) }
     }
     if (showCreate) {
         CreatePlaylistDialog(
@@ -3103,7 +3230,11 @@ private fun PlaylistDetailScreen(
     var subscribed by remember(playlist.id) { mutableStateOf(playlist.subscribed) }
     var showManage by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    // 二级页单滚动（1.0.13）：整页只有一个 LazyColumn，大歌单
+    // （如红心数千首）只组合可见行；按钮行横滚是横向，不算嵌套纵滚。
+    LazyColumn(Modifier.fillMaxSize()) {
+      item(key = "playlist-head-${playlist.id}") {
+        Column {
         Row(
             Modifier.padding(start = 16.dp, end = 20.dp).statusBarsPadding().padding(top = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -3199,39 +3330,50 @@ private fun PlaylistDetailScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (loading && tracks.isEmpty()) {
-            Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+      }
+        when {
+            loading && tracks.isEmpty() -> item(key = "playlist-loading") {
+                Box(Modifier.fillMaxWidth().padding(top = 40.dp), Alignment.Center) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                }
             }
-        } else if (tracks.isEmpty()) {
-            Text(
-                if (query.isNotEmpty()) "歌单里没有匹配的歌" else "这个歌单是空的",
-                fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
-            )
-        } else {
-            tracks.forEachIndexed { i, tr ->
-                TrackRow(
-                    track = tr, index = i,
-                    isCurrent = playback.current?.key == tr.key,
-                    hearted = hearted(tr),
-                    onPlay = { onPlay(tracks, tr) },
-                    onHeart = { onHeart(tr) }, onMenu = { onMenu(tr) },
+            tracks.isEmpty() -> item(key = "playlist-empty") {
+                Text(
+                    if (query.isNotEmpty()) "歌单里没有匹配的歌" else "这个歌单是空的",
+                    fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
                 )
             }
-            if (query.isEmpty() && tracks.size < total) {
-                Box(
-                    Modifier.fillMaxWidth().padding(vertical = 18.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    PillButton(
-                        if (loading) "加载中…" else "继续加载更多（已加载 ${tracks.size} / $total）",
-                        filled = false, enabled = !loading, onClick = onLoadMore,
-                    )
+            else -> {
+                itemsIndexed(tracks, key = { i, tr -> "playlist-${playlist.id}-$i-${tr.key}" }) { trackIndex, tr ->
+                    Column {
+                        TrackRow(
+                            track = tr, index = trackIndex,
+                            isCurrent = playback.current?.key == tr.key,
+                            hearted = hearted(tr),
+                            onPlay = { onPlay(tracks, tr) },
+                            onHeart = { onHeart(tr) }, onMenu = { onMenu(tr) },
+                        )
+                    }
+                }
+                if (query.isEmpty() && tracks.size < total) {
+                    item(key = "playlist-more") {
+                        Box(
+                            Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PillButton(
+                                if (loading) "加载中…"
+                                else "继续加载更多（已加载 ${tracks.size} / $total）",
+                                filled = false, enabled = !loading, onClick = onLoadMore,
+                            )
+                        }
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(28.dp))
+        item(key = "playlist-bottom") { Spacer(Modifier.height(28.dp)) }
     }
     if (showManage) {
         ManagePlaylistDialog(
@@ -3648,6 +3790,335 @@ private fun scanMediaStore(context: android.content.Context): List<Track> {
     return tracks
 }
 
+// ---------------- 个人主页「我的」（1.0.13） ----------------
+
+/**
+ * 底部 Tab 第五格「我的」：头像/昵称/Lv/签名与累计听歌、红心、
+ * 歌单数、关注、粉丝全部走真实接口（user/detail + 已同步歌单/
+ * 红心），我的歌单、最近播放、听歌排行 Top5 在同一页；
+ * 设置收进本页入口（二级页）。文案不写死任何人名字。
+ * 单滚动容器：整页一个 LazyColumn，内层不再套滚动。
+ */
+@Composable
+private fun ProfileScreen(
+    profile: Profile?,
+    playlists: List<PlaylistInfo>,
+    likedCount: Int,
+    localRecent: List<Track>,
+    accountLoading: Boolean,
+    playback: PlaybackUiState,
+    hearted: (Track) -> Boolean,
+    onLogin: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenPlaylist: (PlaylistInfo) -> Unit,
+    onGoPlaylists: () -> Unit,
+    onRecent: () -> Unit,
+    onRank: () -> Unit,
+    onPlay: (List<Track>, Track) -> Unit,
+    onHeart: (Track) -> Unit,
+    onMenu: (Track) -> Unit,
+) {
+    // remember/effect 无条件前置（1.0.12 闪退教训：分支翻转不改槽位结构）
+    var stats by remember { mutableStateOf<Api.UserStats?>(null) }
+    var statsLoading by remember { mutableStateOf(false) }
+    var rankTop by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var accountRecent by remember { mutableStateOf<List<Track>>(emptyList()) }
+    LaunchedEffect(profile?.userId) {
+        val p = profile
+        if (p == null) {
+            stats = null; rankTop = emptyList(); accountRecent = emptyList()
+            statsLoading = false
+        } else {
+            statsLoading = true
+            stats = try { Api.fetchUserStats(p.userId) } catch (e: Exception) { null }
+            rankTop = try {
+                Api.fetchPlayRecord(p.userId, weekly = true).take(5)
+            } catch (e: Exception) { emptyList() }
+            accountRecent = try {
+                Api.fetchRecentSongs(10)
+            } catch (e: Exception) { emptyList() }
+            statsLoading = false
+        }
+    }
+    val recent = accountRecent.ifEmpty { localRecent }.take(5)
+    val nickname = stats?.nickname?.takeIf { it.isNotBlank() }
+        ?: profile?.nickname?.takeIf { it.isNotBlank() } ?: ""
+    val avatar = stats?.avatar?.takeIf { it.isNotEmpty() } ?: profile?.avatar ?: ""
+    // 歌单数：已同步列表优先（与歌单页一致），没同步完用 detail 的真实计数
+    val playlistCount = if (playlists.isNotEmpty()) playlists.size
+        else stats?.playlistCount ?: 0
+
+    LazyColumn(Modifier.fillMaxSize()) {
+        item(key = "profile-header") {
+            Column {
+                TopSafeSpacer()
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "我的", fontSize = 28.sp, lineHeight = 33.6.sp,
+                        fontWeight = FontWeight(750), maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CircleButton(onClick = onOpenSettings, sizeDp = 44) {
+                        Icon(Icons.Filled.Settings, contentDescription = "设置",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(Tx.iconBar))
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+        if (profile == null) {
+            item(key = "profile-login") {
+                Column(Modifier.padding(horizontal = 20.dp)) {
+                    SettingsCard {
+                        Column(
+                            Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            AvatarCircle("", sizeDp = 72)
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                "你好，请先登录", fontSize = 19.sp, lineHeight = 25.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "扫码登录后，这里会显示你的头像、等级、听歌统计、歌单和排行；不登录也能免费搜歌播放。",
+                                fontSize = 13.sp, lineHeight = 19.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            PillButton("扫码登录", Icons.Filled.QrCodeScanner,
+                                filled = true, onClick = onLogin)
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    SettingsCard {
+                        ProfileEntryRow("设置", "音乐源、音质、外观与关于", onOpenSettings)
+                    }
+                    Spacer(Modifier.height(28.dp))
+                }
+            }
+        } else {
+            item(key = "profile-card") {
+                Column(Modifier.padding(horizontal = 20.dp)) {
+                    SettingsCard {
+                        Column(Modifier.padding(20.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AvatarCircle(avatar, sizeDp = 72)
+                                Spacer(Modifier.width(16.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            nickname.ifEmpty { "已登录用户" },
+                                            fontSize = 20.sp, lineHeight = 26.sp,
+                                            fontWeight = FontWeight.Bold, maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        stats?.level?.takeIf { it > 0 }?.let { lv ->
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                "Lv.$lv",
+                                                fontSize = 11.sp, lineHeight = 16.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier
+                                                    .clip(Tx.pillShape)
+                                                    .background(txAccentSoft())
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        when {
+                                            statsLoading && stats == null -> "正在同步你的资料…"
+                                            !stats?.signature.isNullOrBlank() -> stats!!.signature
+                                            else -> "这个人还没有写签名"
+                                        },
+                                        fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(18.dp))
+                            Row(Modifier.fillMaxWidth()) {
+                                ProfileStat(
+                                    stats?.listenSongs?.let { fmtCount(it.toLong()) } ?: "—",
+                                    "累计听歌", Modifier.weight(1f),
+                                )
+                                ProfileStat(fmtCount(likedCount.toLong()), "红心收藏",
+                                    Modifier.weight(1f))
+                                ProfileStat(fmtCount(playlistCount.toLong()), "歌单",
+                                    Modifier.weight(1f))
+                                ProfileStat(
+                                    stats?.follows?.let { fmtCount(it.toLong()) } ?: "—",
+                                    "关注", Modifier.weight(1f),
+                                )
+                                ProfileStat(
+                                    stats?.followeds?.let { fmtCount(it.toLong()) } ?: "—",
+                                    "粉丝", Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    SettingsCard {
+                        ProfileEntryRow(
+                            "我的歌单",
+                            if (accountLoading && playlists.isEmpty()) "正在同步…"
+                            else "共 $playlistCount 个歌单",
+                            onGoPlaylists,
+                        )
+                        SettingsDivider()
+                        ProfileEntryRow("最近播放", "账号里最近听过的歌", onRecent)
+                        SettingsDivider()
+                        ProfileEntryRow("听歌排行", "你最常听的歌", onRank)
+                        SettingsDivider()
+                        ProfileEntryRow("设置", "音乐源、音质、外观与关于", onOpenSettings)
+                    }
+                }
+            }
+            if (playlists.isNotEmpty()) {
+                item(key = "profile-playlists-head") {
+                    Column {
+                        Spacer(Modifier.height(28.dp))
+                        SectionHeader(
+                            "我的歌单", action = "查看全部",
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                            onAction = onGoPlaylists,
+                        )
+                    }
+                }
+                item(key = "profile-playlists-grid") {
+                    PlaylistGrid(
+                        items = playlists.take(6).map {
+                            GridItem(it.id, it.name, it.cover,
+                                listOfNotNull(
+                                    "${it.trackCount} 首",
+                                    it.playCount.takeIf { c -> c > 0 }
+                                        ?.let { c -> "${fmtCount(c)} 播放" },
+                                ).joinToString(" · "))
+                        },
+                        onOpen = { id ->
+                            playlists.firstOrNull { it.id == id }?.let { onOpenPlaylist(it) }
+                        },
+                    )
+                }
+            }
+            item(key = "profile-recent-head") {
+                Column {
+                    Spacer(Modifier.height(28.dp))
+                    SectionHeader(
+                        "最近播放", action = "查看全部",
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        onAction = onRecent,
+                    )
+                    if (recent.isEmpty()) {
+                        Text(
+                            "还没有播放记录，点一首歌开始听",
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                    }
+                }
+            }
+            itemsIndexed(recent, key = { i, tr -> "recent-$i-${tr.key}" }) { _, tr ->
+                Column {
+                    TrackRow(
+                        track = tr,
+                        isCurrent = playback.current?.key == tr.key,
+                        hearted = hearted(tr),
+                        onPlay = { onPlay(recent, tr) },
+                        onHeart = { onHeart(tr) }, onMenu = { onMenu(tr) },
+                    )
+                }
+            }
+            item(key = "profile-rank-head") {
+                Column {
+                    Spacer(Modifier.height(28.dp))
+                    SectionHeader(
+                        "听歌排行 Top 5", action = "查看全部",
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        onAction = onRank,
+                    )
+                    if (rankTop.isEmpty()) {
+                        Text(
+                            if (statsLoading) "正在同步听歌排行…"
+                            else "这段时间还没有听歌排行",
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                    }
+                }
+            }
+            itemsIndexed(rankTop, key = { i, tr -> "rank-$i-${tr.key}" }) { rankIndex, tr ->
+                Column {
+                    TrackRow(
+                        track = tr, index = rankIndex,
+                        isCurrent = playback.current?.key == tr.key,
+                        hearted = hearted(tr), showPlayCount = true,
+                        onPlay = { onPlay(rankTop, tr) },
+                        onMenu = { onMenu(tr) },
+                    )
+                }
+            }
+            item(key = "profile-bottom") { Spacer(Modifier.height(28.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun ProfileStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            value, fontSize = 17.sp, lineHeight = 22.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            label, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun ProfileEntryRow(title: String, sub: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .pressRowClickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp,
+                color = MaterialTheme.colorScheme.onSurface)
+            if (sub.isNotEmpty()) {
+                Text(sub, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Icon(Icons.Filled.ChevronRight, contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 // ---------------- 设置（空间版分区） ----------------
 
 @Composable
@@ -3671,6 +4142,7 @@ private fun SettingsScreen(
     onLogout: () -> Unit,
     onOpenDownloads: () -> Unit,
     onToast: (String) -> Unit,
+    onBack: () -> Unit = {},
 ) {
     var stats by remember { mutableStateOf<Api.UserStats?>(null) }
     LaunchedEffect(profile?.userId) {
@@ -3679,8 +4151,21 @@ private fun SettingsScreen(
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        TopSafeSpacer()
-        PageHeader("设置", "", profile?.avatar ?: "", {})
+        // 设置是「我的」下的二级页（1.0.13）：返回钮 + 标题，单滚动容器
+        Row(
+            Modifier.padding(start = 16.dp, end = 20.dp).statusBarsPadding().padding(top = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircleButton(onClick = onBack, sizeDp = 44) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回",
+                    tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(Tx.iconBar))
+            }
+            Spacer(Modifier.width(12.dp))
+            Text("设置", fontSize = 28.sp, lineHeight = 33.6.sp,
+                fontWeight = FontWeight(750), maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface)
+        }
         Column(Modifier.padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(20.dp))
             SettingsSection("账号")
@@ -3855,7 +4340,7 @@ private fun SettingsScreen(
                         SnowflakeMark(Modifier.size(28.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("听雪 1.0.12", fontSize = 15.sp,
+                            Text("听雪 1.0.13", fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface)
                             Text("只播公开与账号有权播放的内容，不解锁 VIP",
