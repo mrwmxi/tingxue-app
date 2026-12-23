@@ -1,6 +1,8 @@
 # 听雪 · 更新日志
 
-## 1.0.13（2026-12-23，安卓）
+## 1.0.13（2026-12-23）
+
+iOS 云构建首推（f50a012，run 51280001742）因 GitHub macOS runner 未抢到（job was not acquired by Runner / Internal server error）未实际运行，ipa-output 未回写；本条补记推送重新触发构建。
 
 同步空间版新功能到原生安卓：个人主页「我的」、全局寒蝉圆黑字体、听歌排行修复、二级页单滚动。Android versionCode 113 / 1.0.13，同证书可覆盖安装；未推送仓库、未上传服务器（父级统一处理），iOS 未改。
 
