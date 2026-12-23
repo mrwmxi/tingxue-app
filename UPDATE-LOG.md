@@ -2,7 +2,7 @@
 
 ## 1.0.13（2026-12-23）
 
-iOS 云构建首推（f50a012，run 51280001742）因 GitHub macOS runner 未抢到（job was not acquired by Runner / Internal server error）未实际运行，ipa-output 未回写；本条补记推送重新触发构建。
+iOS 云构建首推（f50a012，run 51280001742）因 GitHub macOS runner 未抢到（job was not acquired by Runner / Internal server error）未实际运行，ipa-output 未回写；补记推送 f9b087a 重新触发，run 51285934871 成功回写。IPA 取回拼装校验：9,752,513 字节，sha256 0c53fe8a5e3a8cd71875771762ada4c3775bb7d06fc1811032d1b13dbf304d89 与云端一致，显示名听雪、1.0.13/113、UIBackgroundModes 含 audio、最低 iOS 15.0，寒蝉圆黑四字重 + OFL.txt 进包；已上传广州服务器 http://8.138.120.54/tingxue/tingxue-1.0.13.ipa（curl 200，服务器 sha256 一致）。真机未验。
 
 同步空间版新功能到原生安卓：个人主页「我的」、全局寒蝉圆黑字体、听歌排行修复、二级页单滚动。Android versionCode 113 / 1.0.13，同证书可覆盖安装；未推送仓库、未上传服务器（父级统一处理），iOS 未改。
 
