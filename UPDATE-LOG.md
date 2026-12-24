@@ -2,7 +2,7 @@
 
 ## 1.0.14（2026-12-24）
 
-每日自动更新一轮：跨年节日文案（双端）、安卓歌词海报（补齐 iOS 已有）、安卓歌单详情自动加载更多（对齐 iOS）。双端升 1.0.14（Android versionCode 114 同证书可覆盖；iOS MARKETING_VERSION 1.0.14 / 114）。已推送仓库（e76e03b）；iOS 云构建首推 run 51566641947 因 runner 未抢到被取消，本次补记重新触发；APK 已上传广州服务器 http://8.138.120.54/tingxue/tingxue-1.0.14.apk（curl 200，sha256 一致）。
+每日自动更新一轮：跨年节日文案（双端）、安卓歌词海报（补齐 iOS 已有）、安卓歌单详情自动加载更多（对齐 iOS）。双端升 1.0.14（Android versionCode 114 同证书可覆盖；iOS MARKETING_VERSION 1.0.14 / 114）。已推送仓库（e76e03b）；iOS 云构建首推 run 51566641947 因 runner 未抢到被取消，补记重新触发（run 51571663416 再次因 runner 未抢到取消，再次补记重触发）；APK 已上传广州服务器 http://8.138.120.54/tingxue/tingxue-1.0.14.apk（curl 200，sha256 一致）。
 
 ### 跨年节日文案（双端）
 
