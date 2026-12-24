@@ -856,6 +856,9 @@ data class FestivalCards(
  * 节日文案照空间版 festivalInfo，冬至日期修正：2026 年冬至 12 月 22 日
  * （空间源码表里 2026 写 21 是错的，不抄）。平安夜 12/24、圣诞 12/25。
  * 倒计时只列 31 天内还没到的；12/1–25 显示圣诞歌单卡。
+ * 跨年（1.0.14）：12/31 跨年夜、1/1 元旦当日问候；圣诞过后
+ * （12/26 起）倒计时改「距新年还有 X 天」（到次年 1/1），12 月
+ * 上旬不加新年段，避免冬至/圣诞/新年三段挤一行。
  */
 fun festivalCards(now: Calendar = Calendar.getInstance()): FestivalCards {
     val year = now.get(Calendar.YEAR)
@@ -882,10 +885,22 @@ fun festivalCards(now: Calendar = Calendar.getInstance()): FestivalCards {
         m == 12 && d == 25 -> {
             todayGreeting = "圣诞快乐"; todaySub = "Merry Christmas，今天的歌单全是圣诞味"
         }
+        m == 12 && d == 31 -> {
+            todayGreeting = "跨年夜快乐"; todaySub = "旧年最后一晚，陪你把歌听到新年"
+        }
+        m == 1 && d == 1 -> {
+            todayGreeting = "元旦快乐"; todaySub = "新年第一天，从一首好歌开始"
+        }
     }
     val parts = mutableListOf<String>()
     if (winterDiff in 1..31) parts += "距冬至还有 $winterDiff 天"
     if (christmasDiff in 1..31) parts += "距圣诞还有 $christmasDiff 天"
+    // 圣诞过后才接新年倒计时（12/26–30 显示，12/31 当天问候优先）；
+    // 此前冬至/圣诞段已过，不会三段同现
+    if (m == 12 && d >= 26) {
+        val newYearDiff = daysUntil(LocalDate.of(year + 1, 1, 1))
+        if (newYearDiff in 1..31) parts += "距新年还有 $newYearDiff 天"
+    }
     return FestivalCards(
         winterDiff = winterDiff,
         christmasDiff = christmasDiff,

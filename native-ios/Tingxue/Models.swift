@@ -150,9 +150,9 @@ enum AppTheme: String, CaseIterable {
 
 struct Festival {
     var greeting: String        // 夜深了/早上好/上午好/中午好/下午好/晚上好，或节日问候
-    var todayGreeting: String?  // 冬至安康 / 平安夜快乐 / 圣诞快乐
+    var todayGreeting: String?  // 冬至安康 / 平安夜快乐 / 圣诞快乐 / 跨年夜快乐 / 元旦快乐
     var todaySub: String?
-    var countdown: String?      // 距冬至还有 X 天 · 距圣诞还有 X 天（节后/当天为 nil）
+    var countdown: String?      // 距冬至还有 X 天 · 距圣诞还有 X 天；12/26 起距新年还有 X 天（当天为 nil）
     var showChristmasCard: Bool // 12 月 1–25 日
     var daysToChristmas: Int
     var dateLine: String        // 12月22日 星期二
@@ -194,10 +194,26 @@ func festivalBanner(now: Date = Date()) -> Festival {
     } else if m == 12 && d == 25 {
         todayGreeting = "圣诞快乐"
         todaySub = "Merry Christmas，今天的歌单全是圣诞味"
+    } else if m == 12 && d == 31 {
+        todayGreeting = "跨年夜快乐"
+        todaySub = "旧年最后一晚，陪你把歌听到新年"
+    } else if m == 1 && d == 1 {
+        todayGreeting = "元旦快乐"
+        todaySub = "新年第一天，从一首好歌开始"
     }
     var parts: [String] = []
     if toSolstice > 0 && toSolstice <= 31 { parts.append("距冬至还有 \(toSolstice) 天") }
     if toChristmas > 0 && toChristmas <= 31 { parts.append("距圣诞还有 \(toChristmas) 天") }
+    // 圣诞过后才接新年倒计时（1.0.14，12/26–30 显示，12/31 当天
+    // 问候优先）；12 月上旬不加，避免三段挤一行
+    if m == 12 && d >= 26,
+       let newYear = cal.date(from: DateComponents(year: y + 1, month: 1, day: 1)) {
+        let toNewYear = cal.dateComponents([.day], from: cal.startOfDay(for: now),
+                                           to: cal.startOfDay(for: newYear)).day ?? -999
+        if toNewYear > 0 && toNewYear <= 31 {
+            parts.append("距新年还有 \(toNewYear) 天")
+        }
+    }
     let countdown: String? = todayGreeting != nil ? nil
         : (parts.isEmpty ? nil : parts.joined(separator: " · "))
 

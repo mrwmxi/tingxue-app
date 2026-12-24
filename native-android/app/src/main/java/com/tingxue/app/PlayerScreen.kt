@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Comment
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
@@ -81,6 +83,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.SpanStyle
@@ -93,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 
 /**
@@ -171,6 +175,10 @@ private fun PlayerScreenContent(
     onMv: (Track) -> Unit = {},
 ) {
     var showLyrics by remember { mutableStateOf(initialLyrics) }
+    // 海报生成中防重复点击（1.0.14）；remember 无条件前置
+    var posterBusy by remember { mutableStateOf(false) }
+    val posterScope = rememberCoroutineScope()
+    val posterContext = LocalContext.current
     var showQueue by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
     var showTrans by remember { mutableStateOf(true) }
@@ -669,7 +677,8 @@ private fun PlayerScreenContent(
                     }
                 }
 
-                // 底部动作等分：评论 / 相似 / MV / 更多
+                // 底部动作等分：评论 / 相似 / MV / 海报 / 更多
+                // 海报常驻（非网易云也显示，同 iOS）；最多五等分不挤
                 Row(
                     Modifier.fillMaxWidth().padding(top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -685,6 +694,26 @@ private fun PlayerScreenContent(
                             PlayerAction("MV", Icons.Outlined.SmartDisplay, Modifier.weight(1f)) {
                                 onMv(track)
                             }
+                        }
+                    }
+                    PlayerAction(
+                        if (posterBusy) "生成中" else "海报",
+                        Icons.Outlined.Image, Modifier.weight(1f),
+                        enabled = !posterBusy,
+                    ) {
+                        posterBusy = true
+                        val linesSnapshot = lyricLines
+                        val idxSnapshot = currentIdx
+                        posterScope.launch {
+                            try {
+                                onToast(saveLyricPoster(
+                                    posterContext, track, coverModel,
+                                    linesSnapshot, idxSnapshot,
+                                ))
+                            } catch (e: Exception) {
+                                onToast("海报生成失败：${e.message ?: "请重试"}")
+                            }
+                            posterBusy = false
                         }
                     }
                     PlayerAction("更多", Icons.Filled.QueueMusic, Modifier.weight(1f)) {
@@ -726,12 +755,14 @@ private fun PlayerAction(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.clip(RoundedCornerShape(14.dp))
-            .pressClickable { onClick() }
+            .alpha(if (enabled) 1f else 0.45f)
+            .pressClickable(enabled = enabled) { onClick() }
             .padding(vertical = 4.dp),
     ) {
         Icon(icon, contentDescription = label,

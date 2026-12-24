@@ -103,6 +103,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -3230,6 +3231,10 @@ private fun PlaylistDetailScreen(
     var subscribed by remember(playlist.id) { mutableStateOf(playlist.subscribed) }
     var showManage by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // 自动加载更多（1.0.14，对齐 iOS footer onAppear）：记下已自动
+    // 触发过的已加载数，同一页数只自动触发一次——加载失败/去重后
+    // 数量没涨时不连环重试，靠底部按钮手动兜底。remember 无条件前置。
+    var autoLoadAttemptedFor by remember(playlist.id) { mutableIntStateOf(-1) }
     // 二级页单滚动（1.0.13）：整页只有一个 LazyColumn，大歌单
     // （如红心数千首）只组合可见行；按钮行横滚是横向，不算嵌套纵滚。
     LazyColumn(Modifier.fillMaxSize()) {
@@ -3359,15 +3364,40 @@ private fun PlaylistDetailScreen(
                 }
                 if (query.isEmpty() && tracks.size < total) {
                     item(key = "playlist-more") {
+                        // footer 滑入组合区即自动加载（搜索过滤态此
+                        // footer 不存在、已加载完不出现、loading 中
+                        // 不重复触发；loadMorePlaylist 内另有同款守卫）
+                        LaunchedEffect(loading, tracks.size) {
+                            if (!loading && autoLoadAttemptedFor != tracks.size) {
+                                autoLoadAttemptedFor = tracks.size
+                                onLoadMore()
+                            }
+                        }
                         Box(
                             Modifier.fillMaxWidth().padding(vertical = 18.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            PillButton(
-                                if (loading) "加载中…"
-                                else "继续加载更多（已加载 ${tracks.size} / $total）",
-                                filled = false, enabled = !loading, onClick = onLoadMore,
-                            )
+                            if (loading) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        "加载中…（已加载 ${tracks.size} / $total）",
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            } else {
+                                // 自动加载的兜底：自动触发失败/数量未涨时手动重试
+                                PillButton(
+                                    "继续加载更多（已加载 ${tracks.size} / $total）",
+                                    filled = false, enabled = true, onClick = onLoadMore,
+                                )
+                            }
                         }
                     }
                 }
@@ -4340,7 +4370,7 @@ private fun SettingsScreen(
                         SnowflakeMark(Modifier.size(28.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("听雪 1.0.13", fontSize = 15.sp,
+                            Text("听雪 1.0.14", fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface)
                             Text("只播公开与账号有权播放的内容，不解锁 VIP",
