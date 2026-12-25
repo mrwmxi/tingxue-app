@@ -29,7 +29,9 @@ import javax.crypto.spec.SecretKeySpec
  *    osver=Microsoft-Windows-10-Professional-build-22631-64bit；
  *    QR 用 os=pc; appver=3.0.0; deviceId，type=3；csrf_token 取 __csrf + timestamp 防缓存。
  *  - 只播账号有权/公开可播内容，不解锁 VIP；写操作错误显形（message+code）。
- *  - 六源顺序：网易云/QQ音乐/B站/酷狗/酷我/咪咕，参数照 actions.ts 多源段。
+ *  - 多源顺序：网易云/QQ音乐/B站/酷狗/酷我/咪咕/波点/汽水，前六源参数照 actions.ts 多源段；
+ *    汽水走车机开放搜索 + 公开元数据（seo_track），未登录免费曲完整 m4a、
+ *    会员曲只有试听片段，如实标「试听」，不解密、不冒充完整。
  */
 object Api {
     private const val UA =
@@ -84,6 +86,13 @@ object Api {
         http.newCall(b.build()).execute().use { r ->
             return Resp(r.body?.string() ?: "", r.headers("Set-Cookie"), r.code)
         }
+    }
+
+    /** 原始字节版（咪咕 listen-url 响应是混淆字节，不能先转 String）。 */
+    private fun requestBytes(url: String, headers: Map<String, String> = emptyMap()): ByteArray {
+        val b = Request.Builder().url(url).header("User-Agent", UA)
+        headers.forEach { (k, v) -> b.header(k, v) }
+        http.newCall(b.build()).execute().use { r -> return r.body?.bytes() ?: ByteArray(0) }
     }
 
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
@@ -294,6 +303,10 @@ object Api {
             Source.KUGOU -> searchKugou(kw)
             Source.KUWO -> searchKuwo(kw)
             Source.MIGU -> searchMigu(kw)
+            Source.BODIAN -> searchBodian(kw)
+            Source.QISHUI -> searchQishui(kw)
+            Source.APPLE -> searchApple(kw)
+            Source.YTMUSIC -> searchYtMusic(kw)
             Source.LOCAL -> emptyList()
         }
     }
@@ -503,34 +516,668 @@ object Api {
         }
     }
 
+    // 咪咕：旧 app.c.nf.migu.cn/MIGUM3.0 搜索在当前网络恒返回
+    // {"code":"000000","info":"success"} 无数据（境外出口被过滤，波点接口
+    // 同网络明确回 407「仅限中国大陆」可佐证）；改走现行 H5 路由
+    // c.musicapp.migu.cn + isCopyright/sort + H5 头，播放走
+    // strategy/listen-url/h5（响应为 signature 混淆字节，需解码），
+    // sid 存 contentId|copyrightId（播放/歌词都要两个 id），
+    // albumId 借存搜索结果的 lyricUrl。只播未登录公开可播，不解锁 VIP。
+    private val miguHeaders = mapOf(
+        "Accept" to "application/json, text/plain, */*",
+        "Origin" to "https://h5.nf.migu.cn", "Referer" to "https://h5.nf.migu.cn/",
+        "ua" to "Android_migu", "version" to "6.8.8",
+        "channel" to "014021I", "subchannel" to "014021I",
+    )
+
     private fun searchMigu(kw: String): List<Track> {
-        val switch = enc("{\"song\":1,\"album\":0,\"singer\":0,\"tagSong\":1,\"mvSong\":0,\"songlist\":0,\"bestShow\":1}")
+        val switch = enc("{\"song\":1,\"album\":0,\"singer\":0,\"tagSong\":1,\"mvSong\":0,\"bestShow\":1}")
         val r = request(
-            "https://app.c.nf.migu.cn/MIGUM3.0/v1.0/content/search_all.do?text=${enc(kw)}&pageNo=1&pageSize=20&searchSwitch=$switch",
-            mapOf("Referer" to "https://music.migu.cn", "channel" to "0146951", "uid" to "12345678"),
+            "https://c.musicapp.migu.cn/v1.0/content/search_all.do?text=${enc(kw)}&pageNo=1&pageSize=20&isCopyright=1&sort=1&searchSwitch=$switch",
+            miguHeaders,
         )
-        val songs = JSONObject(r.body).optJSONObject("songResultData")?.optJSONArray("result")
+        val body = JSONObject(r.body)
+        val songs = body.optJSONObject("songResultData")?.optJSONArray("result")
         if (songs == null || songs.length() == 0) {
-            throw Exception("咪咕搜索从当前网络返回为空，暂时不可用")
+            val info = body.optString("info")
+            throw Exception(
+                if (info.isEmpty() || info == "success")
+                    "咪咕搜索返回为空（当前网络可能不在中国大陆，或接口暂时不可用）"
+                else "咪咕搜索失败（$info）"
+            )
         }
-        return (0 until songs.length()).map { i ->
+        return (0 until songs.length()).mapNotNull { i ->
             val s = songs.getJSONObject(i)
-            val singers = s.optJSONArray("singers")
+            val contentId = s.optString("contentId")
+            val copyrightId = s.optString("copyrightId").ifEmpty { s.optString("songId") }
+            if (contentId.isEmpty() && copyrightId.isEmpty()) return@mapNotNull null
+            val singers = s.optJSONArray("singers") ?: s.optJSONArray("singerList")
+            val albumName = s.optJSONObject("album")?.optString("name")
+                ?.ifEmpty { s.optString("album") } ?: s.optString("album")
+            val imgs = s.optJSONArray("imgItems")
+            var cover = imgs?.optJSONObject(imgs.length() - 1)?.optString("img") ?: ""
+            if (cover.startsWith("/")) cover = "https://d.musicapp.migu.cn$cover"
+            // duration 可能是秒数，也可能是 "03:25"
+            val durText = s.optString("duration")
+            val durationSec = durText.toDoubleOrNull()?.toInt()
+                ?: durText.split(":").mapNotNull { it.toIntOrNull() }
+                    .fold(0) { acc, n -> acc * 60 + n }
             Track(
                 source = Source.MIGU,
-                sid = s.optString("copyrightId").ifEmpty { s.optString("songId") },
-                title = strip(s.optString("name")).ifEmpty { "未知歌曲" },
+                sid = if (contentId.isEmpty()) copyrightId else "$contentId|$copyrightId",
+                title = strip(s.optString("name").ifEmpty { s.optString("songName") })
+                    .ifEmpty { "未知歌曲" },
                 artist = singers?.let { a ->
                     (0 until a.length()).map { a.getJSONObject(it).optString("name") }
                         .filter { it.isNotEmpty() }.joinToString(" / ")
                 }?.ifEmpty { "未知歌手" } ?: "未知歌手",
-                album = s.optJSONObject("album")?.optString("name") ?: "",
-                cover = httpsUpgrade(
-                    s.optJSONArray("imgItems")?.optJSONObject(0)?.optString("img") ?: ""
-                ),
-                durationSec = s.optString("duration").toDoubleOrNull()?.toInt() ?: 0,
+                album = strip(albumName),
+                cover = httpsUpgrade(cover),
+                durationSec = durationSec,
+                fee = if (s.optInt("vipType") > 0 || s.optString("isVip") == "1") 1 else 0,
+                albumId = s.optString("lyricUrl"),
             )
         }
+    }
+
+    /** 咪咕 listen-url 响应混淆解码：魔数 AB CD 01 + seed，
+     *  plain[i] = raw[4+i] + seed - key[i % 32]（mod 256）；明文 JSON 原样解析。 */
+    private fun miguDecodeJson(raw: ByteArray): JSONObject {
+        val bytes = if (raw.size > 4 && raw[0] == 0xAB.toByte() &&
+            raw[1] == 0xCD.toByte() && raw[2] == 0x01.toByte()
+        ) {
+            val key = "Jk8qzuePiJ1qE3mDYhLQ3T73DtDoAhLP".toByteArray(Charsets.UTF_8)
+            val seed = raw[3].toInt() and 0xFF
+            ByteArray(raw.size - 4) { i ->
+                ((raw[4 + i].toInt() and 0xFF) + seed - (key[i % key.size].toInt() and 0xFF))
+                    .toByte()
+            }
+        } else raw
+        return try { JSONObject(String(bytes, Charsets.UTF_8)) } catch (e: Exception) { JSONObject() }
+    }
+
+    private fun miguResolved(track: Track): Resolved {
+        val parts = track.sid.split("|")
+        var lastInfo = ""
+        if (parts.size == 2) {
+            // 未登录只试普通音质档（PQ/HQ），不碰无损/VIP 档
+            for ((resourceType, toneFlag) in listOf("E" to "PQ", "E" to "HQ", "2" to "PQ")) {
+                val url = "https://c.musicapp.migu.cn/strategy/listen-url/h5/v2.4" +
+                    "?contentId=${enc(parts[0])}&copyrightId=${enc(parts[1])}" +
+                    "&resourceType=$resourceType&netType=01&toneFlag=$toneFlag&scene=" +
+                    "&lowerQualityContentId=${enc(parts[0])}"
+                val raw = try {
+                    requestBytes(url, miguHeaders + mapOf(
+                        "Content-Type" to "application/json;charset=UTF-8",
+                        "birth" to "h5page", "signature" to "1",
+                    ))
+                } catch (e: Exception) { continue }
+                val body = miguDecodeJson(raw)
+                val play = body.optJSONObject("data")?.optString("url") ?: ""
+                if (play.isNotEmpty()) {
+                    return Resolved(httpsUpgrade(play), mapOf("Referer" to "https://h5.nf.migu.cn/"))
+                }
+                val info = body.optString("info")
+                if (info.isNotEmpty()) lastInfo = info
+            }
+        }
+        // 旧存档 sid 只有 copyrightId / H5 路由失败时，老接口兜底
+        val songId = if (parts.size == 2) parts[1] else track.sid
+        try {
+            val r = request(
+                "https://app.c.nf.migu.cn/MIGUM3.0/strategy/listen-url/v2.4?netType=01&resourceType=E&songId=${enc(songId)}&toneFlag=PQ",
+                mapOf("Referer" to "https://music.migu.cn", "channel" to "0146951", "uid" to "12345678"),
+            )
+            val body = JSONObject(r.body)
+            val play = body.optJSONObject("data")?.optString("url") ?: ""
+            if (play.isNotEmpty()) {
+                return Resolved(httpsUpgrade(play), mapOf("Referer" to "https://music.migu.cn"))
+            }
+            val info = body.optString("info")
+            if (info.isNotEmpty() && info != "success") lastInfo = info
+        } catch (e: Exception) { /* 落到统一报错 */ }
+        throw Exception(
+            if (lastInfo.isEmpty()) "咪咕这首暂时取不到播放地址（可能需要登录或 VIP）"
+            else "咪咕这首暂时不能播（$lastInfo）"
+        )
+    }
+
+    private fun miguLyric(track: Track): String {
+        var lyricUrl = track.albumId
+        if (!lyricUrl.startsWith("http")) {
+            val parts = track.sid.split("|")
+            if (parts.size == 2) {
+                val r = request(
+                    "https://app.c.nf.migu.cn/MIGUM3.0/strategy/pc/listen/v1.0?scene=&netType=01&resourceType=2&copyrightId=${enc(parts[1])}&contentId=${enc(parts[0])}&toneFlag=PQ",
+                    miguHeaders,
+                )
+                lyricUrl = JSONObject(r.body).optJSONObject("data")?.optString("lrcUrl") ?: ""
+            }
+        }
+        if (!lyricUrl.startsWith("http")) return ""
+        val r = request(httpsUpgrade(lyricUrl), mapOf("Referer" to "https://y.migu.cn/"))
+        return if (r.body.contains("[")) r.body else ""
+    }
+
+    // 波点音乐（酷我旗下，bd-api.kuwo.cn）：未登录 uid=-1 可搜、可取歌词；
+    // 会员歌 checkRight 只给约 29 秒试听片段并标「试听」，免费歌 status=1，
+    // 完整地址走 audioUrl（签名 GET；境外网络回 407 仅限中国大陆，
+    // 此时用同 rid 的酷我公开 convert_url3 兜底，/nf/ 片段如实标试听）。
+    // 实测 2026-12-25（境外出口）：搜索/歌词/checkRight 试听均通，
+    // audioUrl 407、antiserver 免费曲完整 mp3 / 会员曲试听片段。
+    private fun bodianHeaders() = mapOf(
+        "User-Agent" to "Dart/3.3 (dart:io)", "plat" to "win",
+        "api-ver" to "application/json", "channel" to "W1",
+        "brand" to "Windows 11 Pro", "net" to "wifi",
+        "content-type" to "application/json", "ver" to "1.1.5", "svrver" to "13",
+        "devid" to deviceId, "qimei36" to deviceId,
+    )
+
+    private fun md5Hex(text: String): String =
+        java.security.MessageDigest.getInstance("MD5")
+            .digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    /** 波点签名：md5("kuwotest" + 参数键值中字母数字字符排序串 + path) */
+    private fun bodianSignedUrl(path: String, params: List<Pair<String, String>>): String {
+        val chars = params.flatMap { (k, v) -> (k + v).toList() }
+            .filter { it.isLetterOrDigit() }.sorted()
+        val sign = md5Hex("kuwotest" + chars.joinToString("") + path)
+        val query = (params + ("sign" to sign))
+            .joinToString("&") { "${it.first}=${enc(it.second)}" }
+        return "https://bd-api.kuwo.cn$path?$query"
+    }
+
+    private fun searchBodian(kw: String): List<Track> {
+        val r = request(
+            "https://bd-api.kuwo.cn/api/search/music/list?pn=0&rn=20&keyword=${enc(kw)}&correct=1&uid=-1&token=",
+            bodianHeaders(),
+        )
+        val body = JSONObject(r.body)
+        if (body.optInt("code") != 200) {
+            throw Exception("波点搜索失败（${body.optString("msg")}），稍后再试")
+        }
+        val list = body.optJSONObject("data")?.optJSONArray("resultList") ?: return emptyList()
+        return (0 until list.length()).mapNotNull { i ->
+            val s = list.getJSONObject(i)
+            val sid = s.optString("id"); if (sid.isEmpty()) return@mapNotNull null
+            val pay = s.optJSONObject("payInfo")
+            val isVip = pay?.optJSONObject("feeType")?.optString("vip") == "1"
+            val isPreview = isVip && pay?.optString("listen_fragment") == "1"
+            val cannotPlay = pay?.optInt("cannotOnlinePlay") == 1
+            val artists = s.optJSONArray("artists")?.let { a ->
+                (0 until a.length()).map { a.getJSONObject(it).optString("name") }
+                    .filter { it.isNotEmpty() }.joinToString(" / ")
+            } ?: ""
+            Track(
+                source = Source.BODIAN, sid = sid,
+                title = strip(s.optString("name").ifEmpty { s.optString("songName") })
+                    .ifEmpty { "未知歌曲" },
+                artist = artists.ifEmpty { strip(s.optString("artist")) }
+                    .ifEmpty { "未知歌手" },
+                album = strip(s.optString("album")),
+                cover = httpsUpgrade(s.optString("albumPic")),
+                durationSec = s.optInt("duration"),
+                playable = !cannotPlay,
+                reason = when {
+                    cannotPlay -> "波点这首当前不可在线播放"
+                    isPreview -> "试听片段（完整版需波点会员）"
+                    else -> ""
+                },
+                fee = if (isVip) 1 else 0,
+                preview = isPreview,
+            )
+        }
+    }
+
+    private fun bodianResolved(sid: String): Resolved {
+        val ts = System.currentTimeMillis().toString()
+        // 先查权益：会员歌直接拿官方试听片段，不冒充完整版
+        try {
+            val url = bodianSignedUrl("/api/play/music/v2/checkRight", listOf(
+                "uid" to "-1", "token" to "", "timestamp" to ts,
+                "musicId" to sid, "freeSign" to "",
+            ))
+            val audition = JSONObject(request(url, bodianHeaders()).body)
+                .optJSONObject("data")?.optJSONObject("audition")
+            val preview = audition?.let {
+                it.optString("https").ifEmpty { it.optString("url") }
+            } ?: ""
+            if (preview.isNotEmpty()) {
+                val secs = Math.round(
+                    (audition?.optDouble("end", 0.0) ?: 0.0) -
+                        (audition?.optDouble("start", 0.0) ?: 0.0)
+                ).toInt()
+                return Resolved(
+                    httpsUpgrade(preview),
+                    note = if (secs > 0) "正在试听片段（约 $secs 秒，完整版需波点会员）"
+                    else "正在试听片段（完整版需波点会员）",
+                )
+            }
+        } catch (e: Exception) { /* 继续试完整地址 */ }
+        // 免费歌：官方 audioUrl 按音质档取（320k/128k mp3）
+        var lastMsg = ""
+        val qualities = if (br >= 320000) listOf("320kmp3", "128kmp3")
+        else listOf("128kmp3", "320kmp3")
+        for (quality in qualities) {
+            try {
+                val url = bodianSignedUrl("/api/play/music/v2/audioUrl", listOf(
+                    "uid" to "-1", "token" to "", "timestamp" to ts,
+                    "devId" to deviceId, "musicId" to sid,
+                    "format" to "mp3", "br" to quality, "freeSign" to "",
+                ))
+                val body = JSONObject(
+                    request(url, bodianHeaders() + mapOf("uid" to "-1", "token" to "")).body
+                )
+                val data = body.optJSONObject("data")
+                val play = data?.let {
+                    it.optString("audioHttpsUrl").ifEmpty { it.optString("audioUrl") }
+                } ?: ""
+                if (play.isNotEmpty()) return Resolved(httpsUpgrade(play))
+                val msg = body.optString("msg")
+                if (msg.isNotEmpty() && msg != "success") lastMsg = msg
+            } catch (e: Exception) { /* 试下一档/兜底 */ }
+        }
+        // audioUrl 境外 407 等失败时：同 rid 酷我公开地址兜底（与酷我源同一路径）
+        try {
+            val r = request(
+                "https://antiserver.kuwo.cn/anti.s?type=convert_url3&rid=MUSIC_${enc(sid)}&format=mp3&response=url",
+            )
+            val play = JSONObject(r.body).optString("url")
+            if (play.isNotEmpty()) {
+                return Resolved(
+                    play,
+                    note = if (play.contains("/nf/")) "正在试听片段（完整版需波点会员）" else "",
+                )
+            }
+        } catch (e: Exception) { /* 落到统一报错 */ }
+        throw Exception(
+            if (lastMsg.isEmpty()) "波点这首暂时取不到播放地址（可能需要会员）"
+            else "波点这首暂时不能播（$lastMsg）"
+        )
+    }
+
+    private fun bodianLyric(sid: String): String {
+        val raw = "type=lyric&req=2&lrcx=1&rid=$sid&songname=&artist=&corp=kuwo&fromchannel=bodian"
+        val q = Base64.encodeToString(raw.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        val r = request(
+            "http://mlyric.kuwo.cn/mobi.s?f=bodian&q=${enc(q)}&uid=-1&token=",
+            bodianHeaders(),
+        )
+        val content = JSONObject(r.body).optJSONObject("data")?.optString("content") ?: ""
+        if (content.isEmpty()) return ""
+        // lrcx 逐字标签 <off,dur> 去掉，留逐行 lrc
+        return String(Base64.decode(content, Base64.DEFAULT), Charsets.UTF_8)
+            .replace(Regex("<-?\\d+,-?\\d+>"), "")
+    }
+
+    // 汽水音乐：车机开放搜索（open.douyin.com，未登录可搜）+
+    // 公开元数据 seo_track（beta-luna.douyin.com，未登录可取详情/歌词/播放）。
+    // 实测（2026-12-25）：免费曲 player_type=1，seo 给完整 m4a（明文 ftyp，
+    // 无 spade 加密）；会员曲 player_type=2，seo 只给 30–60 秒试听片段
+    // （audition_info 有起始偏移），标「试听」不冒充完整。
+    private fun searchQishui(kw: String): List<Track> {
+        val query = listOf(
+            "aid" to "765213", "app_id" to "765213",
+            "app_name" to "luna_music_car", "version_code" to "101035",
+            "version_name" to "1.1.35", "channel" to "byd",
+            "sdk_aid" to "753999", "caller_name" to "luna_open_sdk",
+            "luna_sdk_version_code" to "101033", "sdk_version_name" to "1.1.33",
+            "sdk_channel" to "byd", "device_platform" to "android",
+            "_timestamp" to (System.currentTimeMillis() / 1000).toString(),
+            "_nonce" to (0 until 65535).random().toString(),
+        ).joinToString("&") { "${it.first}=${enc(it.second)}" }
+        val payload = JSONObject()
+            .put("common_params", JSONObject().put("user_id", ""))
+            .put("q", kw).put("search_type", "track").put("cursor", "0")
+            .put("search_method", "input")
+            .put("search_id", java.util.UUID.randomUUID().toString())
+            .put("from_search_id", "").put("search_scene", "main")
+            .put("scene_name", "search")
+        val r = request(
+            "https://open.douyin.com/api/luna/v1/platform/search/?$query",
+            mapOf(
+                "User-Agent" to "com.luna.music.car/1.1.33",
+                "x-luna-teen-mode" to "0",
+                "x-luna-is-background-req" to "0",
+                "x-luna-background-type" to "0",
+            ),
+            jsonBody = payload.toString(),
+        )
+        val body = JSONObject(r.body)
+        if (body.optInt("err_no") != 0) {
+            throw Exception("汽水搜索失败（err_no ${body.opt("err_no") ?: "?"}），稍后再试")
+        }
+        val groups = body.optJSONObject("data")?.optJSONArray("result_groups")
+            ?: return emptyList()
+        val out = mutableListOf<Track>()
+        for (gi in 0 until groups.length()) {
+            val items = groups.optJSONObject(gi)?.optJSONArray("data") ?: continue
+            for (ii in 0 until items.length()) {
+                val track = items.optJSONObject(ii)?.optJSONObject("entity")
+                    ?.optJSONObject("track") ?: continue
+                val base = track.optJSONObject("base_info") ?: continue
+                val sid = base.optString("id"); if (sid.isEmpty()) continue
+                val related = track.optJSONObject("related_info")
+                val links = related?.optJSONArray("artist_links")
+                val artist = links?.let { a ->
+                    (0 until a.length()).map {
+                        a.optJSONObject(it)?.optString("name")
+                            ?.ifEmpty { a.optJSONObject(it)?.optString("simple_display_name") ?: "" }
+                            ?: ""
+                    }.filter { it.isNotEmpty() }.joinToString(" / ")
+                } ?: ""
+                val coverInfo = track.optJSONObject("display_info")
+                    ?.optJSONObject("cover_url")
+                val coverBase = coverInfo?.optJSONArray("urls")?.let { a ->
+                    (0 until a.length()).map { a.optString(it) }
+                        .firstOrNull { it.isNotEmpty() }
+                } ?: ""
+                val coverUri = coverInfo?.optString("uri") ?: ""
+                val template = coverInfo?.optString("template_prefix") ?: ""
+                // 裸 urls+uri 返回 400，必须带图片模板后缀（实测 400x400 jpeg 可用）
+                val cover = if (coverBase.isEmpty() || coverUri.isEmpty()) ""
+                    else coverBase + coverUri +
+                        if (template.isEmpty()) ""
+                        else "~$template-crop-center:400:400.jpeg"
+                val player = track.optJSONObject("player_info")
+                val full = player?.optJSONObject("full")
+                val previewInfo = player?.optJSONObject("preview")
+                val isPreview = player?.optInt("player_type") == 2 ||
+                    (full?.has("video_model_info") != true &&
+                        previewInfo?.has("video_model_info") == true)
+                out += Track(
+                    source = Source.QISHUI, sid = sid,
+                    title = strip(base.optString("name")).ifEmpty { "未知歌曲" },
+                    artist = artist.ifEmpty { "未知歌手" },
+                    album = strip(related?.optJSONObject("album_link")
+                        ?.optString("name") ?: ""),
+                    cover = cover,
+                    durationSec = (base.optLong("duration_ms") / 1000).toInt(),
+                    reason = if (isPreview) "试听片段（完整版需汽水会员）" else "",
+                    preview = isPreview,
+                    previewStartMs = if (isPreview)
+                        previewInfo?.optJSONObject("duration")
+                            ?.optLong("start_ms") ?: 0 else 0,
+                )
+                if (out.size >= 20) return out
+            }
+        }
+        return out
+    }
+
+    // seo_track 短缓存：播放解析与歌词同首歌共用一份详情
+    @Volatile private var qishuiSeoCache: Triple<String, Long, JSONObject>? = null
+
+    private fun qishuiSeoTrack(sid: String): JSONObject {
+        qishuiSeoCache?.let { (id, at, body) ->
+            if (id == sid && System.currentTimeMillis() - at < 180_000) return body
+        }
+        var lastError = "汽水这首暂时取不到详情，稍后再试"
+        repeat(2) { attempt ->
+            try {
+                val r = request(
+                    "https://beta-luna.douyin.com/luna/h5/seo_track" +
+                        "?track_id=${enc(sid)}&device_platform=web",
+                )
+                val body = JSONObject(r.body)
+                val id = body.optJSONObject("seo_track")
+                    ?.optJSONObject("track")?.optString("id") ?: ""
+                if (id == sid) {
+                    qishuiSeoCache = Triple(sid, System.currentTimeMillis(), body)
+                    return body
+                }
+            } catch (e: Exception) {
+                lastError = e.message ?: lastError
+            }
+            if (attempt == 0) Thread.sleep(600)
+        }
+        throw Exception(lastError)
+    }
+
+    private fun qishuiResolved(sid: String): Resolved {
+        val seo = qishuiSeoTrack(sid)
+        val track = seo.optJSONObject("seo_track")?.optJSONObject("track")
+        val player = seo.optJSONObject("track_player")
+        val model = try {
+            JSONObject(player?.optString("video_model") ?: "")
+        } catch (e: Exception) { JSONObject() }
+        val list = model.optJSONArray("video_list")
+        val entries = mutableListOf<JSONObject>()
+        if (list != null) for (i in 0 until list.length()) {
+            val e = list.optJSONObject(i) ?: continue
+            if (e.optString("main_url").isNotEmpty() ||
+                e.optString("backup_url").isNotEmpty()) entries += e
+        }
+        entries.sortBy { it.optJSONObject("video_meta")?.optLong("bitrate") ?: 0 }
+        // 按音质档选最接近的码率（medium≈65k / higher≈129k / highest≈257k）
+        val cap = maxOf(br, 128000) * 1.1
+        val chosen = entries.lastOrNull {
+            (it.optJSONObject("video_meta")?.optLong("bitrate") ?: 0) <= cap
+        } ?: entries.firstOrNull()
+        val url = chosen?.let {
+            it.optString("main_url").ifEmpty { it.optString("backup_url") }
+        } ?: ""
+        if (url.isEmpty()) throw Exception("汽水这首暂时取不到播放地址（可能需要会员）")
+        val auditionMs = track?.optJSONObject("audition_info")
+            ?.optLong("duration_ms") ?: 0
+        val fullMs = track?.optLong("duration") ?: 0
+        val playSec = model.optDouble("video_duration", 0.0)
+        val trial = auditionMs > 0 || player?.optInt("video_model_type") == 2 ||
+            (playSec > 0 && fullMs > 0 && playSec * 1000 < fullMs * 0.8)
+        return Resolved(
+            url, mapOf("User-Agent" to UA),
+            note = if (!trial) "" else if (auditionMs > 0)
+                "正在试听片段（约 ${Math.round(auditionMs / 1000.0)} 秒，完整版需汽水会员）"
+                else "正在试听片段（完整版需汽水会员）",
+        )
+    }
+
+    /** 汽水歌词逐字格式 [startMs,durMs]<offMs,durMs,0>字… 转 yrc 同构格式；
+     *  试听片段按起始偏移平移对齐。非逐字格式返回 null，调用方按 lrc 兜底。 */
+    private fun qishuiLyricToYrc(content: String, shiftMs: Long): String? {
+        val head = Regex("""^\[(\d+),(\d+)\](.*)$""")
+        val word = Regex("""<(\d+),(\d+),\d+>([^<]*)""")
+        val out = mutableListOf<String>()
+        for (raw in content.split('\n')) {
+            val m = head.find(raw) ?: continue
+            val start = m.groupValues[1].toLong()
+            val dur = m.groupValues[2].toLong()
+            val rest = m.groupValues[3]
+            val newStart = start - shiftMs
+            if (newStart + dur <= 0) continue
+            val words = StringBuilder()
+            for (w in word.findAll(rest)) {
+                val at = start + w.groupValues[1].toLong() - shiftMs
+                val wd = w.groupValues[2].toLong()
+                if (at + wd <= 0) continue
+                words.append("(${maxOf(0, at)},$wd,0)${w.groupValues[3]}")
+            }
+            if (words.isEmpty()) {
+                val text = rest.replace(Regex("<[^>]+>"), "").trim()
+                if (text.isEmpty()) continue
+                words.append("(${maxOf(0, newStart)},$dur,0)$text")
+            }
+            out += "[${maxOf(0, newStart)},$dur]$words"
+        }
+        return out.takeIf { it.isNotEmpty() }?.joinToString("\n")
+    }
+
+    // Apple Music：iTunes Search API 公开搜索 + 官方 30 秒试听（previewUrl）。
+    // 实测（2026-12-25）：country=CN 曲库为空，TW 中英文都全，US 兜底；
+    // 试听直链 audio/x-m4p 可播。完整版需订阅，不解锁；无试听的歌标灰。
+    private fun searchApple(kw: String): List<Track> {
+        for (country in listOf("TW", "US")) {
+            val r = request(
+                "https://itunes.apple.com/search?term=${enc(kw)}&media=music&entity=song&limit=20&country=$country",
+            )
+            val results = JSONObject(r.body).optJSONArray("results") ?: continue
+            val tracks = (0 until results.length()).mapNotNull { i ->
+                val s = results.getJSONObject(i)
+                if (s.optString("kind") != "song") return@mapNotNull null
+                val sid = s.optLong("trackId").toString()
+                if (sid == "0") return@mapNotNull null
+                val hasPreview = s.optString("previewUrl").isNotEmpty()
+                Track(
+                    source = Source.APPLE, sid = sid,
+                    title = s.optString("trackName").ifEmpty { "未知歌曲" },
+                    artist = s.optString("artistName").ifEmpty { "未知歌手" },
+                    album = s.optString("collectionName"),
+                    cover = s.optString("artworkUrl100").replace("100x100bb", "600x600bb"),
+                    durationSec = if (hasPreview) 30 else (s.optLong("trackTimeMillis") / 1000).toInt(),
+                    playable = hasPreview,
+                    reason = if (hasPreview) "" else "没有公开试听片段（完整版需订阅）",
+                    preview = hasPreview,
+                )
+            }
+            if (tracks.isNotEmpty()) return tracks
+        }
+        return emptyList()
+    }
+
+    private fun appleResolved(sid: String): Resolved {
+        for (country in listOf("TW", "US")) {
+            val r = request("https://itunes.apple.com/lookup?id=${enc(sid)}&country=$country")
+            val results = JSONObject(r.body).optJSONArray("results") ?: continue
+            for (i in 0 until results.length()) {
+                val url = results.getJSONObject(i).optString("previewUrl")
+                if (url.isNotEmpty()) {
+                    return Resolved(url, note = "Apple Music 30 秒试听（完整版需订阅）")
+                }
+            }
+        }
+        throw Exception("Apple Music 这首没有公开试听片段（完整版需订阅）")
+    }
+
+    // YouTube Music：InnerTube 未登录搜索可用（实测 2026-12-25，WEB_REMIX +
+    // 首页取 visitorData/apiKey）；播放 player 未登录被登录验证/机器人检查
+    // 拦下（LOGIN_REQUIRED/UNPLAYABLE），故搜索结果标灰、点播时真试一次
+    // ANDROID_VR 客户端，取不到如实报错，不绕验证、不解锁 Premium。
+    @Volatile private var ytmKey = ""
+    @Volatile private var ytmVisitor = ""
+    @Volatile private var ytmAt = 0L
+
+    private fun ytmSession(): Pair<String, String> {
+        if (ytmKey.isNotEmpty() && System.currentTimeMillis() - ytmAt < 6 * 3600_000) {
+            return ytmKey to ytmVisitor
+        }
+        val r = request(
+            "https://music.youtube.com/",
+            mapOf("Accept-Language" to "zh-CN,zh;q=0.9"),
+        )
+        val key = Regex("\"INNERTUBE_API_KEY\":\"([^\"]+)\"").find(r.body)?.groupValues?.get(1) ?: ""
+        val visitor = Regex("\"VISITOR_DATA\":\"([^\"]+)\"").find(r.body)?.groupValues?.get(1) ?: ""
+        if (key.isEmpty()) {
+            ytmKey = ""
+            throw Exception("YouTube Music 暂时连不上（当前网络可能需要代理）")
+        }
+        ytmKey = key; ytmVisitor = visitor; ytmAt = System.currentTimeMillis()
+        return key to visitor
+    }
+
+    private fun searchYtMusic(kw: String): List<Track> {
+        val (key, visitor) = ytmSession()
+        val payload = JSONObject()
+            .put("context", JSONObject().put("client", JSONObject()
+                .put("clientName", "WEB_REMIX").put("clientVersion", "1.20241202.01.00")
+                .put("hl", "zh-CN").put("gl", "TW").put("visitorData", visitor)))
+            .put("query", kw)
+            .put("params", "EgWKAQIIAWoKEAkQBRAKEAMQBA==") // 只搜歌曲
+        val r = request(
+            "https://music.youtube.com/youtubei/v1/search?key=$key&prettyPrint=false",
+            mapOf(
+                "Referer" to "https://music.youtube.com/",
+                "Origin" to "https://music.youtube.com",
+                "Accept-Language" to "zh-CN,zh;q=0.9",
+                "X-Goog-Visitor-Id" to visitor,
+            ),
+            jsonBody = payload.toString(),
+        )
+        if (r.code == 403) {
+            ytmKey = ""
+            throw Exception("YouTube Music 搜索被 Google 验证拦下，稍后再试")
+        }
+        val items = mutableListOf<JSONObject>()
+        fun walk(o: Any?) {
+            when (o) {
+                is JSONObject -> {
+                    o.optJSONObject("musicResponsiveListItemRenderer")?.let { items += it }
+                    val keys = o.keys()
+                    while (keys.hasNext()) walk(o.opt(keys.next()))
+                }
+                is JSONArray -> for (i in 0 until o.length()) walk(o.opt(i))
+            }
+        }
+        walk(JSONObject(r.body))
+        val seen = HashSet<String>()
+        return items.mapNotNull { it ->
+            val vid = it.optJSONObject("playlistItemData")?.optString("videoId") ?: ""
+            if (vid.isEmpty() || !seen.add(vid)) return@mapNotNull null
+            val cols = it.optJSONArray("flexColumns")?.let { a ->
+                (0 until a.length()).map { i ->
+                    val runs = a.getJSONObject(i)
+                        .optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+                        ?.optJSONObject("text")?.optJSONArray("runs")
+                    if (runs == null) "" else (0 until runs.length())
+                        .joinToString("") { j -> runs.getJSONObject(j).optString("text") }
+                }
+            } ?: emptyList()
+            val parts = (cols.getOrNull(1) ?: "").split(" • ").map { p -> p.trim() }
+            val durParts = (parts.lastOrNull() ?: "").split(":").mapNotNull { p -> p.toIntOrNull() }
+            val hasDur = durParts.size in 2..3 &&
+                (parts.lastOrNull() ?: "").matches(Regex("\\d+(:\\d{2})+"))
+            val thumbs = it.optJSONObject("thumbnail")
+                ?.optJSONObject("musicThumbnailRenderer")?.optJSONObject("thumbnail")
+                ?.optJSONArray("thumbnails")
+            val cover = if (thumbs != null && thumbs.length() > 0) {
+                thumbs.getJSONObject(thumbs.length() - 1).optString("url")
+                    .replace(Regex("=w\\d+-h\\d+.*$"), "=w544-h544-l90-rj")
+            } else ""
+            Track(
+                source = Source.YTMUSIC, sid = vid,
+                title = (cols.getOrNull(0) ?: "").ifEmpty { "未知歌曲" },
+                artist = (parts.getOrNull(0) ?: "").ifEmpty { "未知歌手" },
+                album = parts.drop(1).dropLast(if (hasDur) 1 else 0).joinToString(" • "),
+                cover = cover,
+                durationSec = if (hasDur) durParts.fold(0) { acc, n -> acc * 60 + n } else 0,
+                greyed = true,
+                reason = "未登录暂不可播（YouTube 登录验证）",
+            )
+        }.take(20)
+    }
+
+    private fun ytMusicResolved(sid: String): Resolved {
+        val (key, visitor) = ytmSession()
+        val vrUa = "com.google.android.apps.youtube.vr.oculus/1.62.27 " +
+            "(Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+        val payload = JSONObject()
+            .put("context", JSONObject().put("client", JSONObject()
+                .put("clientName", "ANDROID_VR").put("clientVersion", "1.62.27")
+                .put("deviceMake", "Oculus").put("deviceModel", "Quest 3")
+                .put("osName", "Android").put("osVersion", "12L")
+                .put("hl", "zh-CN").put("gl", "TW").put("visitorData", visitor)))
+            .put("videoId", sid)
+        val r = request(
+            "https://www.youtube.com/youtubei/v1/player?key=$key&prettyPrint=false",
+            mapOf("User-Agent" to vrUa, "X-Goog-Visitor-Id" to visitor),
+            jsonBody = payload.toString(),
+        )
+        val body = try { JSONObject(r.body) } catch (e: Exception) { JSONObject() }
+        val formats = body.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats")
+        var best: JSONObject? = null
+        if (formats != null) for (i in 0 until formats.length()) {
+            val f = formats.getJSONObject(i)
+            if (!f.optString("mimeType").startsWith("audio/mp4")) continue
+            if (f.optString("url").isEmpty()) continue
+            if (best == null || f.optInt("bitrate") > best.optInt("bitrate")) best = f
+        }
+        val url = best?.optString("url") ?: ""
+        if (url.isNotEmpty()) return Resolved(url, mapOf("User-Agent" to vrUa))
+        val status = body.optJSONObject("playabilityStatus")?.optString("status") ?: ""
+        throw Exception(
+            if (status == "LOGIN_REQUIRED") "YouTube 要求登录验证，未登录暂不可播"
+            else "YouTube Music 这首未登录暂不可播（${status.ifEmpty { "无公开音轨" }}）"
+        )
     }
 
     // ---------------- 播放地址 ----------------
@@ -630,15 +1277,11 @@ object Api {
                 if (url.isEmpty()) throw Exception("酷我这首暂时取不到播放地址（可能需要 VIP）")
                 Resolved(url)
             }
-            Source.MIGU -> {
-                val r = request(
-                    "https://app.c.nf.migu.cn/MIGUM3.0/strategy/listen-url/v2.4?netType=01&resourceType=E&songId=${enc(track.sid)}&toneFlag=PQ",
-                    mapOf("Referer" to "https://music.migu.cn", "channel" to "0146951", "uid" to "12345678"),
-                )
-                val url = JSONObject(r.body).optJSONObject("data")?.optString("url") ?: ""
-                if (url.isEmpty()) throw Exception("咪咕这首暂时取不到播放地址（可能需要登录或 VIP）")
-                Resolved(url)
-            }
+            Source.MIGU -> miguResolved(track)
+            Source.BODIAN -> bodianResolved(track.sid)
+            Source.QISHUI -> qishuiResolved(track.sid)
+            Source.APPLE -> appleResolved(track.sid)
+            Source.YTMUSIC -> ytMusicResolved(track.sid)
             Source.LOCAL -> Resolved(track.sid)
         }
     }
@@ -685,6 +1328,27 @@ object Api {
                 val lrc = String(Base64.decode(content, Base64.DEFAULT), Charsets.UTF_8)
                     .removePrefix("\uFEFF")
                 if (lrc.isEmpty()) null else LyricsData("", lrc, "")
+            }
+            Source.BODIAN -> {
+                val lrc = bodianLyric(track.sid)
+                if (lrc.isEmpty()) null else LyricsData("", lrc, "")
+            }
+            Source.MIGU -> {
+                val lrc = miguLyric(track)
+                if (lrc.isEmpty()) null else LyricsData("", lrc, "")
+            }
+            Source.QISHUI -> {
+                val seo = qishuiSeoTrack(track.sid)
+                val content = seo.optJSONObject("lyric")
+                    ?.optString("content") ?: ""
+                if (content.isEmpty()) return@io null
+                val audition = seo.optJSONObject("seo_track")
+                    ?.optJSONObject("track")?.optJSONObject("audition_info")
+                val shiftMs = if ((audition?.optLong("duration_ms") ?: 0) > 0)
+                    audition?.optLong("start_time_ms") ?: 0 else 0
+                val yrc = qishuiLyricToYrc(content, shiftMs)
+                if (yrc != null) LyricsData(yrc, "", "")
+                else LyricsData("", content, "")
             }
             else -> null
         }
@@ -836,7 +1500,8 @@ object Api {
         val failed = mutableListOf<String>()
         val all = mutableListOf<Track>()
         coroutineScope {
-            sources.map { src ->
+            // Apple 试听/YT Music 标灰不参与圣诞聚合，免得失败提示刷屏
+            sources.filter { it != Source.APPLE && it != Source.YTMUSIC }.map { src ->
                 async {
                     try { searchOne(src, "圣诞快乐") }
                     catch (e: Exception) { synchronized(failed) { failed += src.label }; emptyList() }
@@ -845,6 +1510,8 @@ object Api {
         }
         val seen = HashSet<String>()
         val filtered = all.filter { t ->
+            // Apple 只有 30 秒试听、YT Music 未登录标灰，都不进圣诞歌单
+            if (t.source == Source.APPLE || t.source == Source.YTMUSIC) return@filter false
             if (t.durationSec > 0 && (t.durationSec < 60 || t.durationSec > 12 * 60)) return@filter false
             seen.add("${t.title.trim().lowercase()}|${t.artist.trim().lowercase()}")
         }.sortedByDescending { it.playable }.take(30)

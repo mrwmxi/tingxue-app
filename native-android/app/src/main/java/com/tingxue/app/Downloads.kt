@@ -56,10 +56,26 @@ object Downloads {
         if (isDownloaded(track)) { _message.value = "已经下载过了"; return }
         if (_progress.value.containsKey(track.key)) return
         if (!track.playable) { _message.value = track.reason.ifEmpty { "不可播，无法下载" }; return }
+        if ((track.source == Source.QISHUI || track.source == Source.BODIAN) && track.preview) {
+            _message.value = "${track.source.label}这首只有试听片段，不能下载冒充完整版（完整版需${track.source.label}会员）"; return
+        }
+        if (track.source == Source.APPLE && track.preview) {
+            _message.value = "Apple Music 只有 30 秒试听，不能下载冒充完整版（完整版需订阅）"; return
+        }
+        if (track.greyed) {
+            _message.value = track.reason.ifEmpty { "这首暂时不可播，无法下载" }; return
+        }
         _progress.value = _progress.value + (track.key to -1f)
         scope.launch {
             try {
                 val resolved = Api.resolvePlayUrl(track)
+                if ((track.source == Source.QISHUI || track.source == Source.BODIAN) &&
+                    resolved.note.contains("试听")) {
+                    throw Exception("${track.source.label}这首只有试听片段，不能下载冒充完整版（完整版需${track.source.label}会员）")
+                }
+                if (track.source == Source.APPLE && resolved.note.contains("试听")) {
+                    throw Exception("Apple Music 只有 30 秒试听，不能下载冒充完整版（完整版需订阅）")
+                }
                 val audio = File(dir, safeName(track) + ".audio")
                 downloadFile(resolved.url, resolved.headers, audio) { p ->
                     _progress.value = _progress.value + (track.key to p)

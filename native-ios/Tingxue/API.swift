@@ -1,10 +1,13 @@
 import Foundation
 import CommonCrypto
+import CryptoKit
 
 // 接口层对齐空间源码 server/src/actions.ts：
 // - 网易云走 weapi（AES-128-CBC 双层 + RSA raw，PC 客户端 cookie 防风控，
 //   写操作错误显形不吞）；只播账号有权播放的内容，不解锁 VIP/灰色歌曲。
-// - 多源（QQ音乐/B站/酷狗/酷我/咪咕）只取公开可播流，逐源失败只标该源。
+// - 多源（QQ音乐/B站/酷狗/酷我/咪咕/波点/汽水）只取公开可播流，逐源失败只标该源。
+//   汽水走车机开放搜索 + 公开元数据（seo_track），未登录：免费曲完整 m4a，
+//   会员曲只有试听片段，如实标「试听」，不解密、不冒充完整。
 // - 登录 cookie 只存本机钥匙串（Auth.swift），不上传、不入仓库。
 
 enum APIError: LocalizedError {
@@ -660,12 +663,23 @@ enum MusicAPI {
             APICache.shared.set(key, out)
             return out
         }
-        // actions.ts sourceLyric：只有 QQ/酷狗有歌词
+        if track.source == "qishui" {
+            let key = "srclyric:qishui:\(track.sid)"
+            if let hit: (String, String) = APICache.shared.get(key, ttl: 600) {
+                return (hit.0, hit.1, "")
+            }
+            let out = (try? await qishuiLyric(track.sid)) ?? ("", "")
+            APICache.shared.set(key, out)
+            return (out.0, out.1, "")
+        }
+        // QQ/酷狗/波点/咪咕有歌词（汽水见上）
         let key = "srclyric:\(track.source):\(track.sid)"
         if let hit: String = APICache.shared.get(key, ttl: 600) { return ("", hit, "") }
         var lrc = ""
         if track.source == "qq" { lrc = (try? await qqLyric(track.sid)) ?? "" }
         if track.source == "kugou" { lrc = (try? await kugouLyric(track.sid)) ?? "" }
+        if track.source == "bodian" { lrc = (try? await bodianLyric(track.sid)) ?? "" }
+        if track.source == "migu" { lrc = (try? await miguLyric(track)) ?? "" }
         APICache.shared.set(key, lrc)
         return ("", lrc, "")
     }
@@ -1125,12 +1139,16 @@ final class AuthUID {
 extension MusicAPI {
     static func externalTrack(source: String, sid: String, name: String, artist: String,
                               album: String = "", cover: String = "", duration: Double = 0,
-                              fee: Int = 0, playable: Bool = true, reason: String = "") -> Track {
+                              fee: Int = 0, playable: Bool = true, reason: String = "",
+                              preview: Bool = false, previewStart: Double = 0,
+                              albumId: String? = nil) -> Track {
         Track(id: "\(source):\(sid)", source: source, sid: sid,
               title: name.isEmpty ? "未知歌曲" : name,
               artist: artist.isEmpty ? "未知歌手" : artist,
               album: album, cover: secureCoverURL(cover), duration: duration,
-              playable: playable, reason: reason, fee: fee)
+              playable: playable, reason: reason, albumId: albumId, fee: fee,
+              preview: preview ? true : nil,
+              previewStart: preview ? previewStart : nil)
     }
 
     static func search(source: String, keyword: String) async throws -> [Track] {
@@ -1150,6 +1168,10 @@ extension MusicAPI {
         case "kugou": return try await searchKugou(keyword)
         case "kuwo": return try await searchKuwo(keyword)
         case "migu": return try await searchMigu(keyword)
+        case "bodian": return try await searchBodian(keyword)
+        case "qishui": return try await searchQishui(keyword)
+        case "apple": return try await searchApple(keyword)
+        case "ytmusic": return try await searchYtMusic(keyword)
         default: throw APIError.message("未知来源")
         }
     }
@@ -1358,46 +1380,666 @@ extension MusicAPI {
         return play
     }
 
-    // 咪咕：搜索为空时如实报不可用，不造假
+    // 咪咕：旧 app.c.nf.migu.cn/MIGUM3.0 搜索在当前网络恒返回
+    // {"code":"000000","info":"success"} 无数据（境外出口被过滤，波点接口
+    // 同网络明确回 407「仅限中国大陆」可佐证）；改走现行 H5 路由
+    // c.musicapp.migu.cn + isCopyright/sort + H5 头，播放走
+    // strategy/listen-url/h5（响应为 signature 混淆字节，需解码），
+    // sid 存 contentId|copyrightId（播放/歌词都要两个 id），
+    // albumId 借存搜索结果的 lyricUrl。只播未登录公开可播，不解锁 VIP。
+    static let miguHeaders: [String: String] = [
+        "Accept": "application/json, text/plain, */*",
+        "Origin": "https://h5.nf.migu.cn", "Referer": "https://h5.nf.migu.cn/",
+        "ua": "Android_migu", "version": "6.8.8",
+        "channel": "014021I", "subchannel": "014021I",
+    ]
+
     static func searchMigu(_ kw: String) async throws -> [Track] {
-        let switchJSON = "{\"song\":1,\"album\":0,\"singer\":0,\"tagSong\":1,\"mvSong\":0,\"songlist\":0,\"bestShow\":1}"
+        let switchJSON = "{\"song\":1,\"album\":0,\"singer\":0,\"tagSong\":1,\"mvSong\":0,\"bestShow\":1}"
         let url = HTTP.queryURL(
-            "https://app.c.nf.migu.cn/MIGUM3.0/v1.0/content/search_all.do",
+            "https://c.musicapp.migu.cn/v1.0/content/search_all.do",
             [("text", kw), ("pageNo", "1"), ("pageSize", "20"),
+             ("isCopyright", "1"), ("sort", "1"),
              ("searchSwitch", switchJSON)])
-        let r = try await HTTP.shared.request(
-            url, headers: ["Referer": "https://music.migu.cn",
-                           "channel": "0146951", "uid": "12345678"])
+        let r = try await HTTP.shared.request(url, headers: miguHeaders)
         let songs = jArr(jDict(r.json["songResultData"])["result"]).map { jDict($0) }
         if songs.isEmpty {
-            throw APIError.message("咪咕搜索从当前网络返回为空，暂时不可用")
+            let info = jStr(r.json["info"])
+            throw APIError.message(info.isEmpty || info == "success"
+                ? "咪咕搜索返回为空（当前网络可能不在中国大陆，或接口暂时不可用）"
+                : "咪咕搜索失败（\(info)）")
         }
-        return songs.map { s in
-            externalTrack(
-                source: "migu",
-                sid: jStr(s["copyrightId"]).isEmpty ? jStr(s["songId"]) : jStr(s["copyrightId"]),
-                name: stripTags(jStr(s["name"])),
-                artist: jArr(s["singers"]).map { jStr(jDict($0)["name"]) }
+        return songs.compactMap { s in
+            let contentId = jStr(s["contentId"])
+            let copyrightId = jStr(s["copyrightId"]).isEmpty
+                ? jStr(s["songId"]) : jStr(s["copyrightId"])
+            if contentId.isEmpty && copyrightId.isEmpty { return nil }
+            let sid = contentId.isEmpty ? copyrightId
+                : "\(contentId)|\(copyrightId)"
+            let singers = jArr(s["singers"]).isEmpty
+                ? jArr(s["singerList"]) : jArr(s["singers"])
+            let albumName = jStr(jDict(s["album"])["name"]).isEmpty
+                ? jStr(s["album"]) : jStr(jDict(s["album"])["name"])
+            var cover = jStr(jArr(s["imgItems"]).map { jDict($0) }.last?["img"])
+            if cover.hasPrefix("/") { cover = "https://d.musicapp.migu.cn" + cover }
+            // duration 可能是秒数，也可能是 "03:25"
+            var duration = jNum(s["duration"])
+            if duration == 0, jStr(s["duration"]).contains(":") {
+                duration = jStr(s["duration"]).split(separator: ":")
+                    .reduce(0) { $0 * 60 + (Double($1) ?? 0) }
+            }
+            let lyricUrl = jStr(s["lyricUrl"])
+            return externalTrack(
+                source: "migu", sid: sid,
+                name: stripTags(jStr(s["name"]).isEmpty
+                    ? jStr(s["songName"]) : jStr(s["name"])),
+                artist: singers.map { jStr(jDict($0)["name"]) }
                     .filter { !$0.isEmpty }.joined(separator: " / "),
-                album: jStr(jDict(s["album"])["name"]),
-                cover: jStr(jArr(s["imgItems"]).map { jDict($0) }.first?["img"]),
-                duration: jNum(s["duration"]))
+                album: stripTags(albumName),
+                cover: cover, duration: duration,
+                fee: (jInt(s["vipType"]) > 0 || jStr(s["isVip"]) == "1") ? 1 : 0,
+                albumId: lyricUrl.isEmpty ? nil : lyricUrl)
         }
     }
 
-    static func miguSongUrl(_ songId: String) async throws -> String {
+    /// 咪咕 listen-url 响应混淆解码：魔数 AB CD 01 + seed，
+    /// plain[i] = raw[4+i] + seed - key[i % 32]（mod 256）；明文 JSON 原样解析。
+    static func miguDecodeJSON(_ data: Data) -> JSONDict {
+        var raw = [UInt8](data)
+        if raw.count > 4, raw[0] == 0xAB, raw[1] == 0xCD, raw[2] == 0x01 {
+            let key = Array("Jk8qzuePiJ1qE3mDYhLQ3T73DtDoAhLP".utf8)
+            let seed = Int(raw[3])
+            raw = raw.dropFirst(4).enumerated().map { i, b in
+                UInt8((Int(b) + seed - Int(key[i % key.count])) & 0xFF)
+            }
+        }
+        return (try? JSONSerialization.jsonObject(with: Data(raw))) as? JSONDict ?? [:]
+    }
+
+    static func miguPlayable(_ track: Track) async throws -> Playable {
+        let parts = track.sid.split(separator: "|").map(String.init)
+        var lastInfo = ""
+        if parts.count == 2 {
+            // 未登录只试普通音质档（PQ/HQ），不碰无损/VIP 档
+            for (resourceType, toneFlag) in [("E", "PQ"), ("E", "HQ"), ("2", "PQ")] {
+                let url = HTTP.queryURL(
+                    "https://c.musicapp.migu.cn/strategy/listen-url/h5/v2.4",
+                    [("contentId", parts[0]), ("copyrightId", parts[1]),
+                     ("resourceType", resourceType), ("netType", "01"),
+                     ("toneFlag", toneFlag), ("scene", ""),
+                     ("lowerQualityContentId", parts[0])])
+                var headers = miguHeaders
+                headers["Content-Type"] = "application/json;charset=UTF-8"
+                headers["birth"] = "h5page"
+                headers["signature"] = "1"
+                guard let r = try? await HTTP.shared.request(url, headers: headers)
+                else { continue }
+                let body = miguDecodeJSON(r.data)
+                let play = jStr(jDict(body["data"])["url"])
+                if !play.isEmpty, let u = URL(string: secureCoverURL(play)) {
+                    return Playable(url: u,
+                                    headers: ["Referer": "https://h5.nf.migu.cn/"])
+                }
+                let info = jStr(body["info"])
+                if !info.isEmpty { lastInfo = info }
+            }
+        }
+        // 旧存档 sid 只有 copyrightId / H5 路由失败时，老接口兜底
+        let songId = parts.count == 2 ? parts[1] : track.sid
         let url = HTTP.queryURL(
             "https://app.c.nf.migu.cn/MIGUM3.0/strategy/listen-url/v2.4",
             [("netType", "01"), ("resourceType", "E"),
              ("songId", songId), ("toneFlag", "PQ")])
-        let r = try await HTTP.shared.request(
+        if let r = try? await HTTP.shared.request(
             url, headers: ["Referer": "https://music.migu.cn",
-                           "channel": "0146951", "uid": "12345678"])
-        let play = jStr(jDict(r.json["data"])["url"])
-        if play.isEmpty {
-            throw APIError.message("咪咕这首暂时取不到播放地址（可能需要登录或 VIP）")
+                           "channel": "0146951", "uid": "12345678"]) {
+            let play = jStr(jDict(r.json["data"])["url"])
+            if !play.isEmpty, let u = URL(string: secureCoverURL(play)) {
+                return Playable(url: u, headers: ["Referer": "https://music.migu.cn"])
+            }
+            let info = jStr(r.json["info"])
+            if !info.isEmpty && info != "success" { lastInfo = info }
         }
-        return play
+        throw APIError.message(lastInfo.isEmpty
+            ? "咪咕这首暂时取不到播放地址（可能需要登录或 VIP）"
+            : "咪咕这首暂时不能播（\(lastInfo)）")
+    }
+
+    static func miguLyric(_ track: Track) async throws -> String {
+        var lyricUrl = track.albumId ?? ""
+        if !lyricUrl.hasPrefix("http") {
+            let parts = track.sid.split(separator: "|").map(String.init)
+            if parts.count == 2 {
+                let url = HTTP.queryURL(
+                    "https://app.c.nf.migu.cn/MIGUM3.0/strategy/pc/listen/v1.0",
+                    [("scene", ""), ("netType", "01"), ("resourceType", "2"),
+                     ("copyrightId", parts[1]), ("contentId", parts[0]),
+                     ("toneFlag", "PQ")])
+                let r = try await HTTP.shared.request(url, headers: miguHeaders)
+                lyricUrl = jStr(jDict(r.json["data"])["lrcUrl"])
+            }
+        }
+        if !lyricUrl.hasPrefix("http") { return "" }
+        let r = try await HTTP.shared.request(
+            secureCoverURL(lyricUrl), headers: ["Referer": "https://y.migu.cn/"])
+        return r.text.contains("[") ? r.text : ""
+    }
+
+    // 波点音乐（酷我旗下，bd-api.kuwo.cn）：未登录 uid=-1 可搜、可取歌词；
+    // 会员歌 checkRight 只给约 29 秒试听片段并标「试听」，免费歌 status=1，
+    // 完整地址走 audioUrl（签名 GET；境外网络回 407 仅限中国大陆，
+    // 此时用同 rid 的酷我公开 convert_url3 兜底，/nf/ 片段如实标试听）。
+    // 实测 2026-12-25（境外出口）：搜索/歌词/checkRight 试听均通，
+    // audioUrl 407、antiserver 免费曲完整 mp3 / 会员曲试听片段。
+    static var bodianHeaders: [String: String] {
+        ["User-Agent": "Dart/3.3 (dart:io)", "plat": "win",
+         "api-ver": "application/json", "channel": "W1",
+         "brand": "Windows 11 Pro", "net": "wifi",
+         "content-type": "application/json", "ver": "1.1.5", "svrver": "13",
+         "devid": NeteaseSession.deviceId, "qimei36": NeteaseSession.deviceId]
+    }
+
+    static func bodianMD5(_ text: String) -> String {
+        Insecure.MD5.hash(data: Data(text.utf8))
+            .map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// 波点签名：md5("kuwotest" + 参数键值中字母数字字符排序串 + path)
+    static func bodianSignedURL(_ path: String,
+                                _ params: [(String, String)]) -> String {
+        let chars = params.flatMap { Array(($0.0 + $0.1)) }
+            .filter { $0.isLetter || $0.isNumber }
+            .sorted()
+        let sign = bodianMD5("kuwotest" + String(chars) + path)
+        return HTTP.queryURL("https://bd-api.kuwo.cn" + path,
+                             params + [("sign", sign)])
+    }
+
+    static func searchBodian(_ kw: String) async throws -> [Track] {
+        let url = HTTP.queryURL(
+            "https://bd-api.kuwo.cn/api/search/music/list",
+            [("pn", "0"), ("rn", "20"), ("keyword", kw),
+             ("correct", "1"), ("uid", "-1"), ("token", "")])
+        let r = try await HTTP.shared.request(url, headers: bodianHeaders)
+        if jInt(r.json["code"]) != 200 {
+            throw APIError.message("波点搜索失败（\(jStr(r.json["msg"]))），稍后再试")
+        }
+        return jArr(jDict(r.json["data"])["resultList"]).map { jDict($0) }
+            .filter { !jStr($0["id"]).isEmpty }.map { s in
+                let pay = jDict(s["payInfo"])
+                let feeType = jDict(pay["feeType"])
+                let isVip = jStr(feeType["vip"]) == "1"
+                let isPreview = isVip && jStr(pay["listen_fragment"]) == "1"
+                let cannotPlay = jInt(pay["cannotOnlinePlay"]) == 1
+                let artists = jArr(s["artists"]).map { jStr(jDict($0)["name"]) }
+                    .filter { !$0.isEmpty }.joined(separator: " / ")
+                return externalTrack(
+                    source: "bodian", sid: jStr(s["id"]),
+                    name: stripTags(jStr(s["name"]).isEmpty
+                        ? jStr(s["songName"]) : jStr(s["name"])),
+                    artist: artists.isEmpty ? stripTags(jStr(s["artist"])) : artists,
+                    album: stripTags(jStr(s["album"])),
+                    cover: jStr(s["albumPic"]),
+                    duration: jNum(s["duration"]),
+                    fee: isVip ? 1 : 0,
+                    playable: !cannotPlay,
+                    reason: cannotPlay ? "波点这首当前不可在线播放"
+                        : (isPreview ? "试听片段（完整版需波点会员）" : ""),
+                    preview: isPreview)
+            }
+    }
+
+    static func bodianPlayable(_ sid: String, br: Int) async throws -> Playable {
+        let ts = String(Int64(Date().timeIntervalSince1970 * 1000))
+        // 先查权益：会员歌直接拿官方试听片段，不冒充完整版
+        let rightURL = bodianSignedURL("/api/play/music/v2/checkRight", [
+            ("uid", "-1"), ("token", ""), ("timestamp", ts),
+            ("musicId", sid), ("freeSign", "")])
+        if let r = try? await HTTP.shared.request(rightURL, headers: bodianHeaders) {
+            let audition = jDict(jDict(r.json["data"])["audition"])
+            let preview = jStr(audition["https"]).isEmpty
+                ? jStr(audition["url"]) : jStr(audition["https"])
+            if !preview.isEmpty, let u = URL(string: secureCoverURL(preview)) {
+                let secs = Int((jNum(audition["end"]) - jNum(audition["start"])).rounded())
+                return Playable(
+                    url: u, headers: [:], trial: true,
+                    reason: secs > 0
+                        ? "正在试听片段（约 \(secs) 秒，完整版需波点会员）"
+                        : "正在试听片段（完整版需波点会员）")
+            }
+        }
+        // 免费歌：官方 audioUrl 按音质档取（320k/128k mp3）
+        var lastMsg = ""
+        let qualities = br >= 320000 ? ["320kmp3", "128kmp3"] : ["128kmp3", "320kmp3"]
+        for quality in qualities {
+            let url = bodianSignedURL("/api/play/music/v2/audioUrl", [
+                ("uid", "-1"), ("token", ""), ("timestamp", ts),
+                ("devId", NeteaseSession.deviceId), ("musicId", sid),
+                ("format", "mp3"), ("br", quality), ("freeSign", "")])
+            var headers = bodianHeaders
+            headers["uid"] = "-1"
+            headers["token"] = ""
+            guard let r = try? await HTTP.shared.request(url, headers: headers)
+            else { continue }
+            let data = jDict(r.json["data"])
+            let play = jStr(data["audioHttpsUrl"]).isEmpty
+                ? jStr(data["audioUrl"]) : jStr(data["audioHttpsUrl"])
+            if !play.isEmpty, let u = URL(string: secureCoverURL(play)) {
+                return Playable(url: u, headers: [:])
+            }
+            let msg = jStr(r.json["msg"])
+            if !msg.isEmpty && msg != "success" { lastMsg = msg }
+        }
+        // audioUrl 境外 407 等失败时：同 rid 酷我公开地址兜底（与酷我源同一路径）
+        if let play = try? await kuwoSongUrl(sid),
+           let u = URL(string: secureCoverURL(play)) {
+            let trial = play.contains("/nf/")
+            return Playable(url: u, headers: [:], trial: trial,
+                            reason: trial ? "正在试听片段（完整版需波点会员）" : "")
+        }
+        throw APIError.message(lastMsg.isEmpty
+            ? "波点这首暂时取不到播放地址（可能需要会员）"
+            : "波点这首暂时不能播（\(lastMsg)）")
+    }
+
+    static func bodianLyric(_ sid: String) async throws -> String {
+        let raw = "type=lyric&req=2&lrcx=1&rid=\(sid)&songname=&artist=&corp=kuwo&fromchannel=bodian"
+        let q = Data(raw.utf8).base64EncodedString()
+        let url = HTTP.queryURL("http://mlyric.kuwo.cn/mobi.s",
+                                [("f", "bodian"), ("q", q),
+                                 ("uid", "-1"), ("token", "")])
+        let r = try await HTTP.shared.request(url, headers: bodianHeaders)
+        let content = jStr(jDict(r.json["data"])["content"])
+        guard let data = Data(base64Encoded: content),
+              let text = String(data: data, encoding: .utf8) else { return "" }
+        // lrcx 逐字标签 <off,dur> 去掉，留逐行 lrc
+        return text.replacingOccurrences(
+            of: "<-?\\d+,-?\\d+>", with: "", options: .regularExpression)
+    }
+
+    // 汽水音乐：车机开放搜索（open.douyin.com，未登录可搜）+
+    // 公开元数据 seo_track（beta-luna.douyin.com，未登录可取详情/歌词/播放）。
+    // 实测（2026-12-25）：免费曲 player_type=1，seo 给完整 m4a（明文 ftyp，
+    // 无 spade 加密）；会员曲 player_type=2，seo 只给 30–60 秒试听片段
+    // （audition_info 有起始偏移），标「试听」不冒充完整。
+    static func searchQishui(_ kw: String) async throws -> [Track] {
+        let url = HTTP.queryURL(
+            "https://open.douyin.com/api/luna/v1/platform/search/",
+            [("aid", "765213"), ("app_id", "765213"),
+             ("app_name", "luna_music_car"), ("version_code", "101035"),
+             ("version_name", "1.1.35"), ("channel", "byd"),
+             ("sdk_aid", "753999"), ("caller_name", "luna_open_sdk"),
+             ("luna_sdk_version_code", "101033"), ("sdk_version_name", "1.1.33"),
+             ("sdk_channel", "byd"), ("device_platform", "android"),
+             ("_timestamp", String(Int(Date().timeIntervalSince1970))),
+             ("_nonce", String(Int.random(in: 0..<65535)))])
+        let payload: JSONDict = [
+            "common_params": ["user_id": ""], "q": kw,
+            "search_type": "track", "cursor": "0", "search_method": "input",
+            "search_id": UUID().uuidString, "from_search_id": "",
+            "search_scene": "main", "scene_name": "search",
+        ]
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        let r = try await HTTP.shared.request(
+            url, method: "POST",
+            headers: ["User-Agent": "com.luna.music.car/1.1.33",
+                      "x-luna-teen-mode": "0",
+                      "x-luna-is-background-req": "0",
+                      "x-luna-background-type": "0"],
+            jsonBody: body, timeout: 20)
+        if jInt(r.json["err_no"]) != 0 {
+            throw APIError.message("汽水搜索失败（err_no \(jStr(r.json["err_no"]))），稍后再试")
+        }
+        var tracks: [Track] = []
+        for group in jArr(jDict(r.json["data"])["result_groups"]) {
+            for item in jArr(jDict(group)["data"]) {
+                let track = jDict(jDict(jDict(item)["entity"])["track"])
+                let base = jDict(track["base_info"])
+                let sid = jStr(base["id"])
+                if sid.isEmpty { continue }
+                let related = jDict(track["related_info"])
+                let artist = jArr(related["artist_links"]).map { a -> String in
+                    let name = jStr(jDict(a)["name"])
+                    return name.isEmpty ? jStr(jDict(a)["simple_display_name"]) : name
+                }.filter { !$0.isEmpty }.joined(separator: " / ")
+                let coverInfo = jDict(jDict(track["display_info"])["cover_url"])
+                let coverBase = jArr(coverInfo["urls"]).map { jStr($0) }
+                    .first(where: { !$0.isEmpty }) ?? ""
+                let coverUri = jStr(coverInfo["uri"])
+                let template = jStr(coverInfo["template_prefix"])
+                // 裸 urls+uri 返回 400，必须带图片模板后缀（实测 400x400 jpeg 可用）
+                let cover = (coverBase.isEmpty || coverUri.isEmpty) ? ""
+                    : coverBase + coverUri + (template.isEmpty ? ""
+                        : "~\(template)-crop-center:400:400.jpeg")
+                let player = jDict(track["player_info"])
+                let full = jDict(player["full"])
+                let previewInfo = jDict(player["preview"])
+                let isPreview = jInt(player["player_type"]) == 2
+                    || (full["video_model_info"] == nil
+                        && previewInfo["video_model_info"] != nil)
+                let previewStart = jNum(jDict(previewInfo["duration"])["start_ms"]) / 1000
+                tracks.append(externalTrack(
+                    source: "qishui", sid: sid,
+                    name: stripTags(jStr(base["name"])),
+                    artist: artist,
+                    album: stripTags(jStr(jDict(related["album_link"])["name"])),
+                    cover: cover,
+                    duration: jNum(base["duration_ms"]) / 1000,
+                    reason: isPreview ? "试听片段（完整版需汽水会员）" : "",
+                    preview: isPreview, previewStart: previewStart))
+                if tracks.count >= 20 { return tracks }
+            }
+        }
+        return tracks
+    }
+
+    /// 公开元数据详情（歌词 + 播放共用，短缓存防同首歌打两次）
+    static func qishuiSeoTrack(_ sid: String) async throws -> JSONDict {
+        let key = "qishui-seo:\(sid)"
+        if let hit: JSONDict = APICache.shared.get(key, ttl: 180) { return hit }
+        let url = HTTP.queryURL(
+            "https://beta-luna.douyin.com/luna/h5/seo_track",
+            [("track_id", sid), ("device_platform", "web")])
+        var lastError = "汽水这首暂时取不到详情，稍后再试"
+        for attempt in 0..<2 {
+            do {
+                let r = try await HTTP.shared.request(url, timeout: 20)
+                let track = jDict(jDict(r.json["seo_track"])["track"])
+                if jStr(track["id"]) == sid {
+                    APICache.shared.set(key, r.json)
+                    return r.json
+                }
+                lastError = "汽水这首暂时取不到详情，稍后再试"
+            } catch {
+                lastError = error.localizedDescription
+            }
+            if attempt == 0 { try? await Task.sleep(nanoseconds: 600_000_000) }
+        }
+        throw APIError.message(lastError)
+    }
+
+    static func qishuiPlayable(_ sid: String, br: Int) async throws -> Playable {
+        let seo = try await qishuiSeoTrack(sid)
+        let track = jDict(jDict(seo["seo_track"])["track"])
+        let player = jDict(seo["track_player"])
+        let modelText = jStr(player["video_model"])
+        let model = (try? JSONSerialization.jsonObject(
+            with: Data(modelText.utf8))) as? JSONDict ?? [:]
+        let entries = jArr(model["video_list"]).map { jDict($0) }
+            .filter { !jStr($0["main_url"]).isEmpty || !jStr($0["backup_url"]).isEmpty }
+            .sorted {
+                jNum(jDict($0["video_meta"])["bitrate"])
+                    < jNum(jDict($1["video_meta"])["bitrate"])
+            }
+        // 按音质档选最接近的码率（medium≈65k / higher≈129k / highest≈257k）
+        let cap = Double(max(br, 128000)) * 1.1
+        let chosen = entries.last(where: {
+            jNum(jDict($0["video_meta"])["bitrate"]) <= cap
+        }) ?? entries.first
+        let urlText = jStr(chosen?["main_url"]).isEmpty
+            ? jStr(chosen?["backup_url"]) : jStr(chosen?["main_url"])
+        guard let url = URL(string: urlText), !urlText.isEmpty else {
+            throw APIError.message("汽水这首暂时取不到播放地址（可能需要会员）")
+        }
+        let audition = jDict(track["audition_info"])
+        let auditionMs = jNum(audition["duration_ms"])
+        let fullMs = jNum(track["duration"])
+        let playSec = jNum(model["video_duration"])
+        let trial = auditionMs > 0 || jInt(player["video_model_type"]) == 2
+            || (playSec > 0 && fullMs > 0 && playSec * 1000 < fullMs * 0.8)
+        let reason = trial
+            ? (auditionMs > 0
+                ? "正在试听片段（约 \(Int((auditionMs / 1000).rounded())) 秒，完整版需汽水会员）"
+                : "正在试听片段（完整版需汽水会员）")
+            : ""
+        return Playable(url: url, headers: ["User-Agent": HTTP.pcUA],
+                        trial: trial, reason: reason)
+    }
+
+    /// 汽水歌词为逐字格式 [startMs,durMs]<offMs,durMs,0>字…，
+    /// 转成网易云 yrc 同构格式复用现有解析器；试听片段按起始偏移平移对齐。
+    static func qishuiLyric(_ sid: String) async throws -> (String, String) {
+        let seo = try await qishuiSeoTrack(sid)
+        let content = jStr(jDict(seo["lyric"])["content"])
+        if content.isEmpty { return ("", "") }
+        let audition = jDict(jDict(jDict(seo["seo_track"])["track"])["audition_info"])
+        let shiftMs = jNum(audition["duration_ms"]) > 0
+            ? Int(jNum(audition["start_time_ms"])) : 0
+        if let yrc = qishuiLyricToYrc(content, shiftMs: shiftMs), !yrc.isEmpty {
+            return (yrc, "")
+        }
+        return ("", content)  // 非逐字格式时按 lrc 兜底
+    }
+
+    static func qishuiLyricToYrc(_ content: String, shiftMs: Int) -> String? {
+        guard let headRe = try? NSRegularExpression(
+                pattern: "^\\[(\\d+),(\\d+)\\](.*)$"),
+              let wordRe = try? NSRegularExpression(
+                pattern: "<(\\d+),(\\d+),\\d+>([^<]*)") else { return nil }
+        var out: [String] = []
+        for raw in content.components(separatedBy: "\n") {
+            let range = NSRange(raw.startIndex..., in: raw)
+            guard let m = headRe.firstMatch(in: raw, range: range),
+                  let startRange = Range(m.range(at: 1), in: raw),
+                  let durRange = Range(m.range(at: 2), in: raw),
+                  let restRange = Range(m.range(at: 3), in: raw),
+                  let start = Int(raw[startRange]),
+                  let dur = Int(raw[durRange]) else { continue }
+            let rest = String(raw[restRange])
+            let newStart = start - shiftMs
+            if newStart + dur <= 0 { continue }
+            var words = ""
+            let restRangeNS = NSRange(rest.startIndex..., in: rest)
+            for w in wordRe.matches(in: rest, range: restRangeNS) {
+                guard let offR = Range(w.range(at: 1), in: rest),
+                      let wdR = Range(w.range(at: 2), in: rest),
+                      let textR = Range(w.range(at: 3), in: rest),
+                      let off = Int(rest[offR]),
+                      let wd = Int(rest[wdR]) else { continue }
+                let at = start + off - shiftMs
+                if at + wd <= 0 { continue }
+                words += "(\(max(0, at)),\(wd),0)\(rest[textR])"
+            }
+            if words.isEmpty {
+                let text = rest.replacingOccurrences(
+                    of: "<[^>]+>", with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespaces)
+                if text.isEmpty { continue }
+                words = "(\(max(0, newStart)),\(dur),0)\(text)"
+            }
+            out.append("[\(max(0, newStart)),\(dur)]\(words)")
+        }
+        return out.isEmpty ? nil : out.joined(separator: "\n")
+    }
+
+    // Apple Music：iTunes Search API 公开搜索 + 官方 30 秒试听（previewUrl）。
+    // 实测（2026-12-25）：country=CN 曲库为空，TW 中英文都全，US 兜底；
+    // 试听直链 audio/x-m4p 可播。完整版需订阅，不解锁；无试听的歌标灰。
+    static func searchApple(_ kw: String) async throws -> [Track] {
+        for country in ["TW", "US"] {
+            let url = HTTP.queryURL("https://itunes.apple.com/search",
+                                    [("term", kw), ("media", "music"),
+                                     ("entity", "song"), ("limit", "20"),
+                                     ("country", country)])
+            let r = try await HTTP.shared.request(url)
+            let tracks = jArr(r.json["results"]).map { jDict($0) }
+                .filter { jStr($0["kind"]) == "song" && jInt64($0["trackId"]) != 0 }
+                .map { s -> Track in
+                    let hasPreview = !jStr(s["previewUrl"]).isEmpty
+                    return externalTrack(
+                        source: "apple", sid: String(jInt64(s["trackId"])),
+                        name: jStr(s["trackName"]), artist: jStr(s["artistName"]),
+                        album: jStr(s["collectionName"]),
+                        cover: jStr(s["artworkUrl100"])
+                            .replacingOccurrences(of: "100x100bb", with: "600x600bb"),
+                        duration: hasPreview ? 30 : jNum(s["trackTimeMillis"]) / 1000,
+                        playable: hasPreview,
+                        reason: hasPreview ? "" : "没有公开试听片段（完整版需订阅）",
+                        preview: hasPreview)
+                }
+            if !tracks.isEmpty { return tracks }
+        }
+        return []
+    }
+
+    static func applePlayable(_ sid: String) async throws -> Playable {
+        for country in ["TW", "US"] {
+            let url = HTTP.queryURL("https://itunes.apple.com/lookup",
+                                    [("id", sid), ("country", country)])
+            let r = try await HTTP.shared.request(url)
+            for item in jArr(r.json["results"]).map({ jDict($0) }) {
+                let preview = jStr(item["previewUrl"])
+                if !preview.isEmpty, let u = URL(string: preview) {
+                    return Playable(url: u, headers: [:], trial: true,
+                                    reason: "Apple Music 30 秒试听（完整版需订阅）")
+                }
+            }
+        }
+        throw APIError.message("Apple Music 这首没有公开试听片段（完整版需订阅）")
+    }
+
+    // YouTube Music：InnerTube 未登录搜索可用（实测 2026-12-25，WEB_REMIX +
+    // 首页取 visitorData/apiKey）；播放 player 未登录被登录验证/机器人检查
+    // 拦下（LOGIN_REQUIRED/UNPLAYABLE），故搜索结果标灰、点播时真试一次
+    // ANDROID_VR 客户端，取不到如实报错，不绕验证、不解锁 Premium。
+    private static var ytmKey = ""
+    private static var ytmVisitor = ""
+    private static var ytmAt = Date.distantPast
+
+    static func ytmSession() async throws -> (String, String) {
+        if !ytmKey.isEmpty, Date().timeIntervalSince(ytmAt) < 6 * 3600 {
+            return (ytmKey, ytmVisitor)
+        }
+        let r: HTTP.Response
+        do {
+            r = try await HTTP.shared.request(
+                "https://music.youtube.com/",
+                headers: ["Accept-Language": "zh-CN,zh;q=0.9"])
+        } catch {
+            throw APIError.message("YouTube Music 暂时连不上（当前网络可能需要代理）")
+        }
+        func grab(_ marker: String) -> String {
+            guard let start = r.text.range(of: marker)?.upperBound,
+                  let end = r.text[start...].firstIndex(of: "\"") else { return "" }
+            return String(r.text[start..<end])
+        }
+        let key = grab("\"INNERTUBE_API_KEY\":\"")
+        let visitor = grab("\"VISITOR_DATA\":\"")
+        if key.isEmpty {
+            ytmKey = ""
+            throw APIError.message("YouTube Music 暂时连不上（当前网络可能需要代理）")
+        }
+        ytmKey = key; ytmVisitor = visitor; ytmAt = Date()
+        return (key, visitor)
+    }
+
+    static func searchYtMusic(_ kw: String) async throws -> [Track] {
+        let (key, visitor) = try await ytmSession()
+        let payload: JSONDict = [
+            "context": ["client": ["clientName": "WEB_REMIX",
+                                   "clientVersion": "1.20241202.01.00",
+                                   "hl": "zh-CN", "gl": "TW",
+                                   "visitorData": visitor]],
+            "query": kw,
+            "params": "EgWKAQIIAWoKEAkQBRAKEAMQBA==",  // 只搜歌曲
+        ]
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        let r: HTTP.Response
+        do {
+            r = try await HTTP.shared.request(
+                "https://music.youtube.com/youtubei/v1/search?key=\(key)&prettyPrint=false",
+                method: "POST",
+                headers: ["Referer": "https://music.youtube.com/",
+                          "Origin": "https://music.youtube.com",
+                          "Accept-Language": "zh-CN,zh;q=0.9",
+                          "X-Goog-Visitor-Id": visitor],
+                jsonBody: body)
+        } catch {
+            ytmKey = ""
+            throw APIError.message("YouTube Music 搜索被 Google 验证拦下，稍后再试")
+        }
+        var items: [JSONDict] = []
+        func walk(_ v: Any?) {
+            if let d = v as? JSONDict {
+                if let item = d["musicResponsiveListItemRenderer"] as? JSONDict {
+                    items.append(item)
+                }
+                d.values.forEach(walk)
+            } else if let a = v as? [Any] {
+                a.forEach(walk)
+            }
+        }
+        walk(r.json)
+        var seen = Set<String>()
+        var tracks: [Track] = []
+        for item in items {
+            let vid = jStr(jDict(item["playlistItemData"])["videoId"])
+            if vid.isEmpty || seen.contains(vid) { continue }
+            seen.insert(vid)
+            let cols = jArr(item["flexColumns"]).map { col -> String in
+                let runs = jArr(jDict(jDict(jDict(col)["musicResponsiveListItemFlexColumnRenderer"])["text"])["runs"])
+                return runs.map { jStr(jDict($0)["text"]) }.joined()
+            }
+            let parts = (cols.count > 1 ? cols[1] : "")
+                .components(separatedBy: " • ")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+            let durText = parts.last ?? ""
+            let durParts = durText.split(separator: ":").map { Double($0) ?? -1 }
+            let hasDur = (2...3).contains(durParts.count) && !durParts.contains(-1)
+                && durText.range(of: "^\\d+(:\\d{2})+$", options: .regularExpression) != nil
+            let thumbs = jArr(jDict(jDict(jDict(item["thumbnail"])["musicThumbnailRenderer"])["thumbnail"])["thumbnails"])
+            var cover = jStr(jDict(thumbs.last)["url"])
+            if let eq = cover.range(of: "=w", options: .backwards) {
+                cover = String(cover[..<eq.lowerBound]) + "=w544-h544-l90-rj"
+            }
+            var track = externalTrack(
+                source: "ytmusic", sid: vid,
+                name: cols.first ?? "",
+                artist: parts.first ?? "",
+                album: parts.dropFirst().dropLast(hasDur ? 1 : 0)
+                    .joined(separator: " • "),
+                cover: cover,
+                duration: hasDur ? durParts.reduce(0) { $0 * 60 + $1 } : 0,
+                reason: "未登录暂不可播（YouTube 登录验证）")
+            track.greyed = true
+            tracks.append(track)
+            if tracks.count >= 20 { break }
+        }
+        return tracks
+    }
+
+    static func ytMusicPlayable(_ sid: String) async throws -> Playable {
+        let (key, visitor) = try await ytmSession()
+        let vrUA = "com.google.android.apps.youtube.vr.oculus/1.62.27 "
+            + "(Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+        let payload: JSONDict = [
+            "context": ["client": ["clientName": "ANDROID_VR",
+                                   "clientVersion": "1.62.27",
+                                   "deviceMake": "Oculus", "deviceModel": "Quest 3",
+                                   "osName": "Android", "osVersion": "12L",
+                                   "hl": "zh-CN", "gl": "TW",
+                                   "visitorData": visitor]],
+            "videoId": sid,
+        ]
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        let r = try await HTTP.shared.request(
+            "https://www.youtube.com/youtubei/v1/player?key=\(key)&prettyPrint=false",
+            method: "POST",
+            headers: ["User-Agent": vrUA, "X-Goog-Visitor-Id": visitor],
+            jsonBody: body)
+        let formats = jArr(jDict(r.json["streamingData"])["adaptiveFormats"])
+            .map { jDict($0) }
+            .filter { jStr($0["mimeType"]).hasPrefix("audio/mp4")
+                && !jStr($0["url"]).isEmpty }
+            .sorted { jNum($0["bitrate"]) > jNum($1["bitrate"]) }
+        if let url = formats.first.map({ jStr($0["url"]) }),
+           let u = URL(string: url) {
+            return Playable(url: u, headers: ["User-Agent": vrUA])
+        }
+        let status = jStr(jDict(r.json["playabilityStatus"])["status"])
+        throw APIError.message(status == "LOGIN_REQUIRED"
+            ? "YouTube 要求登录验证，未登录暂不可播"
+            : "YouTube Music 这首未登录暂不可播（\(status.isEmpty ? "无公开音轨" : status)）")
     }
 
     // MARK: 播放地址解析（actions.ts songUrl / sourceSongUrl）
@@ -1426,9 +2068,15 @@ extension MusicAPI {
             guard let u = URL(string: url) else { throw APIError.message("播放地址无效") }
             return Playable(url: u, headers: [:])
         case "migu":
-            let url = try await miguSongUrl(track.sid)
-            guard let u = URL(string: url) else { throw APIError.message("播放地址无效") }
-            return Playable(url: u, headers: ["Referer": "https://music.migu.cn"])
+            return try await miguPlayable(track)
+        case "bodian":
+            return try await bodianPlayable(track.sid, br: br)
+        case "qishui":
+            return try await qishuiPlayable(track.sid, br: br)
+        case "apple":
+            return try await applePlayable(track.sid)
+        case "ytmusic":
+            return try await ytMusicPlayable(track.sid)
         default:
             throw APIError.message(track.reason.isEmpty ? "该源暂不可播" : track.reason)
         }

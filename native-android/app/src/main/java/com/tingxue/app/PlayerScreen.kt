@@ -2,6 +2,7 @@ package com.tingxue.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -129,6 +130,7 @@ fun PlayerScreen(
     profile: Profile? = null,
     vinyl: Boolean = true,
     glow: Boolean = true,
+    fx: Boolean = true,
     br: Int = 320000,
     onBrChange: (Int) -> Unit = {},
     initialLyrics: Boolean = false,
@@ -145,7 +147,7 @@ fun PlayerScreen(
         PlayerScreenContent(
             state = state, track = track, likedIds = likedIds,
             collectionKeys = collectionKeys, profile = profile,
-            vinyl = vinyl, glow = glow, br = br, onBrChange = onBrChange,
+            vinyl = vinyl, glow = glow, fx = fx, br = br, onBrChange = onBrChange,
             initialLyrics = initialLyrics, onClose = onClose, onLike = onLike,
             onToast = onToast, onComments = onComments, onSimilar = onSimilar,
             onArtist = onArtist, onMv = onMv,
@@ -163,6 +165,7 @@ private fun PlayerScreenContent(
     profile: Profile? = null,
     vinyl: Boolean = true,
     glow: Boolean = true,
+    fx: Boolean = true,
     br: Int = 320000,
     onBrChange: (Int) -> Unit = {},
     initialLyrics: Boolean = false,
@@ -182,6 +185,10 @@ private fun PlayerScreenContent(
     var showQueue by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
     var showTrans by remember { mutableStateOf(true) }
+    // 1.0.16：大字歌词（持久化）/ 歌曲信息弹窗 / 节日彩蛋判定
+    var bigLyrics by remember { mutableStateOf(Store.bigLyrics) }
+    var showInfo by remember { mutableStateOf(false) }
+    val festival = remember { festivalGreetingToday() }
     val downloads by Downloads.entries.collectAsState()
     val progress by Downloads.progress.collectAsState()
     val isDownloaded = downloads.any { it.track.key == track.key }
@@ -259,6 +266,16 @@ private fun PlayerScreenContent(
             )
         }
 
+        // 1.0.16 炫彩：封面取色流动背景（设置可关，低帧节流）
+        FlowingCoverBackground(
+            enabled = fx, coverColor = coverColor, dark = dark,
+            modifier = Modifier.fillMaxSize(),
+        )
+        // 节日彩蛋：节日当天飘纸屑（fx 关则不飘）
+        if (festival != null) {
+            FestivalConfetti(enabled = fx, modifier = Modifier.fillMaxSize())
+        }
+
         Column(Modifier.fillMaxSize()) {
             // 顶栏（空间版 px-3，安全区下 12，玻璃钮 44）
             Row(
@@ -289,6 +306,15 @@ private fun PlayerScreenContent(
                         fontSize = 11.sp, lineHeight = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                     )
+                    if (festival != null) {
+                        Text(
+                            festival, fontSize = 11.sp, lineHeight = 15.sp,
+                            fontWeight = FontWeight.Bold, color = accent,
+                            modifier = Modifier.padding(top = 3.dp)
+                                .clip(Tx.pillShape).background(txAccentSoft())
+                                .padding(horizontal = 10.dp, vertical = 2.dp),
+                        )
+                    }
                 }
                 Row(
                     Modifier.height(44.dp).then(playerGlass(Tx.pillShape))
@@ -327,8 +353,25 @@ private fun PlayerScreenContent(
                                 overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            Modifier.height(36.dp).then(playerGlass(Tx.pillShape))
+                                .pressClickable {
+                                    bigLyrics = !bigLyrics
+                                    Store.bigLyrics = bigLyrics
+                                    onToast(if (bigLyrics) "大字歌词开" else "大字歌词关")
+                                }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "大字", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                color = if (bigLyrics) accent
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         if (hasTrans) {
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(8.dp))
                             Box(
                                 Modifier.height(36.dp).then(playerGlass(Tx.pillShape))
                                     .pressClickable { showTrans = !showTrans }
@@ -344,9 +387,15 @@ private fun PlayerScreenContent(
                         }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
+                        // 歌词页粒子飘雪（fx 可关，~15fps 节流，不挡触摸）
+                        LyricsSnowParticles(
+                            enabled = fx, dark = dark,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                         LyricsView(
                             lines = lyricLines, loaded = lyricsLoaded, error = lyricsError,
                             track = track, positionSec = positionSec, showTrans = showTrans,
+                            big = bigLyrics,
                             onSeek = { PlayerController.seekTo((it * 1000).toLong()) },
                             onRetry = { reloadTick++ },
                         )
@@ -497,8 +546,12 @@ private fun PlayerScreenContent(
                             }
                             Text(
                                 headline,
-                                fontSize = if (cur != null) 17.sp else 16.sp,
-                                lineHeight = 23.sp,
+                                fontSize = when {
+                                    bigLyrics && cur != null -> 20.sp
+                                    cur != null -> 17.sp
+                                    else -> 16.sp
+                                },
+                                lineHeight = if (bigLyrics) 27.sp else 23.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 color = if (cur != null) ink
@@ -543,6 +596,11 @@ private fun PlayerScreenContent(
                 Modifier.fillMaxWidth().navigationBarsPadding()
                     .padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 12.dp)
             ) {
+                // 频谱律动条（fx 可关；律动动画非真实频谱，见 Fx.kt 注）
+                SpectrumBars(
+                    enabled = fx, playing = state.isPlaying, color = accent,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                )
                 var scrubbing by remember { mutableStateOf<Float?>(null) }
                 val duration = state.durationMs.coerceAtLeast(1)
                 val fraction = scrubbing
@@ -729,9 +787,18 @@ private fun PlayerScreenContent(
         PlayerMoreSheet(
             state = state, track = track, br = br,
             isDownloaded = isDownloaded, downloadProgress = progress[track.key],
+            bigLyrics = bigLyrics,
+            onBigLyricsChange = {
+                bigLyrics = it; Store.bigLyrics = it
+                onToast(if (it) "大字歌词开" else "大字歌词关")
+            },
+            onSongInfo = { showMore = false; showInfo = true },
             onBrChange = onBrChange, onToast = onToast,
             onDismiss = { showMore = false },
         )
+    }
+    if (showInfo) {
+        SongInfoDialog(track = track, br = br, onDismiss = { showInfo = false })
     }
 }
 
@@ -783,16 +850,24 @@ private fun PlayerMoreSheet(
     br: Int,
     isDownloaded: Boolean,
     downloadProgress: Float?,
+    bigLyrics: Boolean = false,
+    onBigLyricsChange: (Boolean) -> Unit = {},
+    onSongInfo: () -> Unit = {},
     onBrChange: (Int) -> Unit,
     onToast: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // 均衡器选中态本地镜像（服务状态回来前先亮起；remember 无条件前置）
+    var eqSelected by remember { mutableStateOf(Store.eqPreset) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = Tx.radiusLarge, topEnd = Tx.radiusLarge),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
+        Column(
+            Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
             Text("倍速", fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(10.dp))
@@ -893,6 +968,43 @@ private fun PlayerMoreSheet(
                     }
                 }
             }
+            Spacer(Modifier.height(22.dp))
+            Text("均衡器", fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(10.dp))
+            EqPresetChips(
+                selectedId = eqSelected,
+                status = state.eqStatus,
+            ) { preset ->
+                eqSelected = preset.id
+                Store.eqPreset = preset.id
+                PlayerController.setEqPreset(preset.id)
+                onToast("均衡器：${preset.label}")
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("大字歌词", fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    Text("歌词页字号放大，离远也看得清", fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TxSwitch(checked = bigLyrics, onCheckedChange = onBigLyricsChange)
+            }
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    .pressRowClickable { onSongInfo() },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("歌曲信息", fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f))
+                Icon(Icons.Filled.ChevronRight, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (track.source != Source.LOCAL) {
                 Spacer(Modifier.height(14.dp))
                 Row(
@@ -929,6 +1041,7 @@ private fun LyricsView(
     track: Track,
     positionSec: Float,
     showTrans: Boolean,
+    big: Boolean = false,
     onSeek: (Float) -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -1025,10 +1138,12 @@ private fun LyricsView(
             } else buildAnnotatedString { append(line.text) }
             Column(
                 Modifier.fillMaxWidth().pressRowClickable { onSeek(line.startSec) }
-                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                    .padding(horizontal = 8.dp, vertical = if (big) 14.dp else 10.dp)
             ) {
                 Text(
-                    text, fontSize = 21.sp, lineHeight = 29.sp,
+                    text,
+                    fontSize = if (big) 30.sp else 21.sp,
+                    lineHeight = if (big) 41.sp else 29.sp,
                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                     color = if (isCurrent) MaterialTheme.colorScheme.onSurface
                         else MaterialTheme.colorScheme.onSurfaceVariant.copy(
@@ -1037,7 +1152,9 @@ private fun LyricsView(
                 )
                 if (showTrans && line.trans.isNotBlank()) {
                     Text(
-                        line.trans, fontSize = 14.sp, lineHeight = 20.sp,
+                        line.trans,
+                        fontSize = if (big) 17.sp else 14.sp,
+                        lineHeight = if (big) 24.sp else 20.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                     )
                 }

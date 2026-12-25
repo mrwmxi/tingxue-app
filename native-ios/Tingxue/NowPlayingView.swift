@@ -11,6 +11,7 @@ struct NowPlayingView: View {
     @EnvironmentObject var app: AppState
     @EnvironmentObject var player: Player
     @EnvironmentObject var auth: AuthStore
+    @EnvironmentObject var downloads: DownloadStore
     @Environment(\.colorScheme) var scheme
     var startLyrics: Bool = false
     var onClose: () -> Void
@@ -19,6 +20,8 @@ struct NowPlayingView: View {
     @State private var showQueue = false
     @State private var posterItem: PosterItem?
     @State private var posterBusy = false
+    @State private var infoTrack: Track?
+    @State private var confettiAt: Date?
 
     init(startLyrics: Bool = false, onClose: @escaping () -> Void) {
         self.startLyrics = startLyrics
@@ -49,8 +52,15 @@ struct NowPlayingView: View {
                     .padding(.horizontal, 12)
                     .padding(.top, 12)
                 }
-                if app.snowOn {
+                // 全局雪只在封面页；歌词页换粒子飘雪（可单独关）
+                if app.snowOn && !showLyrics {
                     SnowOverlay().allowsHitTesting(false)
+                }
+                if showLyrics && app.lyricSnowOn {
+                    LyricSnowView().ignoresSafeArea()
+                }
+                if let confettiAt = confettiAt {
+                    ConfettiView(start: confettiAt).ignoresSafeArea()
                 }
             }
         }
@@ -64,6 +74,12 @@ struct NowPlayingView: View {
         .sheet(item: $posterItem) { item in
             ShareSheet(items: [item.image])
         }
+        .sheet(item: $infoTrack) { track in
+            SongInfoSheet(track: track)
+                .font(TXFont.body)
+                .environmentObject(app)
+                .environmentObject(downloads)
+        }
     }
 
     // MARK: 背景（封面放大模糊 + veil）
@@ -71,6 +87,9 @@ struct NowPlayingView: View {
     private var ambientBackground: some View {
         ZStack {
             pal.bg
+            if app.flowBgOn, let cover = track?.cover, !cover.isEmpty {
+                CoverFlowBackground(cover: cover)
+            }
             if let cover = track?.cover, !cover.isEmpty,
                let url = URL(string: coverURL(cover, size: 600)) {
                 AsyncImage(url: url) { phase in
@@ -146,25 +165,71 @@ struct NowPlayingView: View {
             })
     }
 
+    // 节日彩蛋：节日当天出现徽章，点它撒彩带（设置可关）
+    @ViewBuilder
+    private var festivalBadge: some View {
+        let fest = festivalBanner()
+        if app.festivalFxOn, let greeting = fest.todayGreeting {
+            Button {
+                confettiAt = Date()
+                if let sub = fest.todaySub { app.toast(sub) }
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_900_000_000)
+                    confettiAt = nil
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "gift.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(greeting)
+                        .font(TXFont.font(size: 13, weight: .bold))
+                    Text("点我")
+                        .font(TXFont.font(size: 11, weight: .medium))
+                        .opacity(0.75)
+                }
+                .foregroundColor(Color(hex: 0xFFD9A0))
+                .padding(.horizontal, 14).frame(height: 32)
+                .background(LinearGradient(
+                    colors: [pal.xmasRed.opacity(0.85),
+                             pal.xmasGreen.opacity(0.85)],
+                    startPoint: .leading, endPoint: .trailing))
+                .clipShape(Capsule())
+                .shadow(color: pal.xmasRed.opacity(0.4), radius: 10, y: 4)
+            }
+            .buttonStyle(TXPressStyle())
+            .padding(.top, 2)
+            .accessibilityLabel("\(greeting)，点按撒彩带")
+        }
+    }
+
     // MARK: 主页
 
     private func mainPage(_ track: Track, height: CGFloat) -> some View {
         // 黑胶 min(80vw,342)，且不超过剩余高度（源码 100cqh）：顶栏60+
         // 标题块约130+deck约150+间距，预留 362，矮屏自动缩小不重叠
+        // 频谱条/节日徽章占的高度从封面预留里扣，矮屏不挤爆
+        let extra: CGFloat = (app.spectrumOn ? 36 : 0)
+            + (app.festivalFxOn && festivalBanner().todayGreeting != nil
+               ? 34 : 0)
         let coverSize = min(min(UIScreen.main.bounds.width * 0.8, 342),
-                            max(200, height - 362))
+                            max(180, height - 362 - extra))
         let titleWidth = min(UIScreen.main.bounds.width * 0.88, 360)
         return VStack(spacing: 0) {
             topBar(title: "正在播放")
                 .padding(.horizontal, 12)
                 .padding(.top, 12)
                 .padding(.bottom, 4)
+            festivalBadge
             // 封面区 flex-1 居中（源码 player-cover-area）
             Spacer(minLength: 8)
             coverArea(track, size: coverSize)
             Spacer(minLength: 8)
             VStack(spacing: 0) {
                 titleArea(track)
+                if app.spectrumOn {
+                    SpectrumBars(playing: player.isPlaying, height: 28)
+                        .padding(.top, 8)
+                }
                 lyricPreview(track)
                     .padding(.top, 12)
             }
@@ -206,7 +271,9 @@ struct NowPlayingView: View {
                 .allowsHitTesting(false)
             }
             if app.vinylOn {
-                VinylView(track: track, playing: player.isPlaying, size: size)
+                VinylView(track: track, playing: player.isPlaying, size: size,
+                          progress: player.duration > 0
+                              ? player.currentTime / player.duration : 0)
             } else {
                 CoverImage(url: track.cover, size: size, corner: 28)
                     .shadow(color: Color.black.opacity(scheme == .dark ? 0.55 : 0.28),
@@ -350,7 +417,8 @@ struct NowPlayingView: View {
                 previewSub("没有词，也一样好听", emphasized: false)
             } else if let current = current {
                 previewWords(current)
-                    .font(TXFont.font(size: 17, weight: .bold))
+                    .font(TXFont.font(size: app.bigLyricsOn ? 21 : 17,
+                                      weight: .bold))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .minimumScaleFactor(0.88)
@@ -384,7 +452,9 @@ struct NowPlayingView: View {
 
     private func previewLine(_ text: String, dim: Bool) -> some View {
         Text(text)
-            .font(TXFont.font(size: dim ? 16 : 17, weight: dim ? .semibold : .bold))
+            .font(TXFont.font(size: app.bigLyricsOn ? (dim ? 19 : 21)
+                                  : (dim ? 16 : 17),
+                              weight: dim ? .semibold : .bold))
             .foregroundColor(dim ? pal.dim : pal.text)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -393,7 +463,8 @@ struct NowPlayingView: View {
 
     private func previewSub(_ text: String, emphasized: Bool) -> some View {
         Text(text)
-            .font(TXFont.font(size: 13, weight: emphasized ? .medium : .regular))
+            .font(TXFont.font(size: app.bigLyricsOn ? 15 : 13,
+                              weight: emphasized ? .medium : .regular))
             .foregroundColor(emphasized ? pal.dim : pal.faint)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -538,6 +609,9 @@ struct NowPlayingView: View {
                     secondaryLabel(icon: "chart.bar", label: qualityLabel)
                 }
             }
+            secondary(icon: "info.circle", label: "信息") {
+                infoTrack = track
+            }
             secondary(icon: "photo", label: posterBusy ? "生成中" : "海报") {
                 Task { await makePoster(track) }
             }
@@ -645,6 +719,19 @@ struct NowPlayingView: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                Button { app.bigLyricsOn.toggle() } label: {
+                    Text("大字")
+                        .font(TXFont.font(size: 14, weight: .bold))
+                        .foregroundColor(app.bigLyricsOn ? pal.accent : pal.dim)
+                        .frame(height: 36)
+                        .padding(.horizontal, 14)
+                        .background(pal.playerGlass)
+                        .overlay(Capsule().stroke(pal.playerGlassBorder, lineWidth: 1))
+                        .clipShape(Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(TXPressStyle())
+                .accessibilityLabel(app.bigLyricsOn ? "关闭大字歌词" : "开启大字歌词")
                 if player.lyrics.contains(where: { !($0.trans ?? "").isEmpty }) {
                     Button { showTrans.toggle() } label: {
                         Text("译")
@@ -677,7 +764,8 @@ struct NowPlayingView: View {
             } else {
                 LyricsView(lines: player.lyrics,
                            currentTime: player.currentTime,
-                           showTrans: showTrans) { t in
+                           showTrans: showTrans,
+                           bigMode: app.bigLyricsOn) { t in
                     player.seek(to: t)
                 }
                 .padding(.horizontal, 20)

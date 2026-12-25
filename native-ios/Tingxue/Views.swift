@@ -284,7 +284,7 @@ struct TrackRow: View {
                                 .font(isCurrent
                                       ? TXFont.font(size: 15, weight: .semibold) : TXFont.song)
                                 .foregroundColor(isCurrent ? pal.accent
-                                                 : track.playable ? pal.text : pal.dim)
+                                                 : (track.playable && !track.isGreyed) ? pal.text : pal.dim)
                                 .lineLimit(1)
                             if track.isExternal {
                                 badge(track.sourceName, accent: false)
@@ -292,7 +292,10 @@ struct TrackRow: View {
                             if track.fee == 1 && track.playable && !track.isExternal {
                                 badge("VIP", accent: true)
                             }
-                            if !track.playable && !downloads.isDownloaded(track) {
+                            if track.isPreview {
+                                badge("试听", accent: true)
+                            }
+                            if (!track.playable || track.isGreyed) && !downloads.isDownloaded(track) {
                                 badge("不可播", accent: false)
                             }
                             if downloads.isDownloaded(track) {
@@ -300,8 +303,9 @@ struct TrackRow: View {
                                     .font(.system(size: 12)).foregroundColor(pal.accent)
                             }
                         }
-                        Text(track.album.isEmpty ? track.artist
+                        Text((track.album.isEmpty ? track.artist
                              : "\(track.artist) · \(track.album)")
+                             + (track.isGreyed && !reason.isEmpty ? " · \(reason)" : ""))
                             .font(TXFont.sub).foregroundColor(pal.dim).lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -566,6 +570,7 @@ struct HomeView: View {
                     christmasCard
                 }
                 shortcuts
+                originalRow
                 if auth.isLoggedIn {
                     dailySection
                     myMusicCards
@@ -759,6 +764,45 @@ struct HomeView: View {
             .shadow(color: pal.cardShadow, radius: 3, y: 1)
         }
         .buttonStyle(TXPressStyle())
+    }
+
+    // 原创三件套入口（雪夜电台/心情选歌/听歌足迹，与安卓同口径）
+    private var originalRow: some View {
+        HStack(spacing: 10) {
+            originalCard(icon: "moon.stars", title: "雪夜电台",
+                         sub: "夜里慢慢听") { app.go(.radio) }
+            originalCard(icon: "heart.circle", title: "心情选歌",
+                         sub: "按心情挑歌") { app.go(.mood) }
+            originalCard(icon: "clock.arrow.circlepath", title: "听歌足迹",
+                         sub: "\(app.playLog.count) 次记录") { app.go(.footprint) }
+        }
+    }
+
+    private func originalCard(icon: String, title: String, sub: String,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 7) {
+                ZStack {
+                    Circle().fill(pal.accentSoft).frame(width: 42, height: 42)
+                    Image(systemName: icon)
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundColor(pal.accent)
+                }
+                Text(title).font(TXFont.font(size: 15, weight: .bold))
+                    .foregroundColor(pal.text).lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(sub).font(TXFont.font(size: 11)).foregroundColor(pal.dim)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 6).padding(.vertical, 14)
+            .background(pal.surface)
+            .clipShape(RoundedRectangle(cornerRadius: TX.radiusCard))
+            .shadow(color: pal.cardShadow, radius: 3, y: 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TXPressStyle())
+        .accessibilityLabel("\(title)，\(sub)")
     }
 
     private var dailySection: some View {
@@ -1673,6 +1717,7 @@ struct PlaylistDetailView: View {
     @State private var renaming = false
     @State private var renameText = ""
     @State private var confirmingDelete = false
+    @State private var exportItem: ExportItem?
 
     init(playlist: PlaylistInfo) {
         self.playlist = playlist
@@ -1738,11 +1783,28 @@ struct PlaylistDetailView: View {
         }
         .background(pal.bg)
         .task(id: playlist.id) { await load() }
+        .sheet(item: $exportItem) { item in
+            ShareSheet(items: [item.url])
+        }
         .alert("删除歌单「\(info.name)」？", isPresented: $confirmingDelete) {
             Button("删除", role: .destructive) { Task { await deletePlaylist() } }
             Button("取消", role: .cancel) {}
         } message: {
             Text("删除后网易云那边也一起删，找不回来。")
+        }
+    }
+
+    private func exportPlaylist(format: String) {
+        // 只导出已加载的歌；没加载完如实提醒，不冒充全量
+        if let url = PlaylistTransfer.makeFile(name: info.name,
+                                               tracks: tracks,
+                                               format: format) {
+            exportItem = ExportItem(url: url)
+            if tracks.count < total {
+                app.toast("只导出了已加载的 \(tracks.count) 首，下滑加载完再导就是全量")
+            }
+        } else {
+            app.toast("导出文件生成失败，换个格式试试")
         }
     }
 
@@ -1761,6 +1823,35 @@ struct PlaylistDetailView: View {
                         disabled: displayed.isEmpty,
                         playLabel: playLabel)
             HStack(spacing: 10) {
+                Menu {
+                    Button {
+                        exportPlaylist(format: "json")
+                    } label: {
+                        Label("导出 JSON（已加载 \(tracks.count) 首）",
+                              systemImage: "doc.text")
+                    }
+                    Button {
+                        exportPlaylist(format: "txt")
+                    } label: {
+                        Label("导出 TXT 歌名清单", systemImage: "list.bullet")
+                    }
+                    Button {
+                        app.go(.transfer)
+                    } label: {
+                        Label("导入歌单…", systemImage: "square.and.arrow.down")
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 16, weight: .semibold))
+                        Text("导出")
+                    }
+                    .font(TXFont.font(size: 15, weight: .semibold))
+                    .foregroundColor(pal.text)
+                    .frame(height: 44).padding(.horizontal, 20)
+                    .background(pal.fill).clipShape(Capsule())
+                }
+                .disabled(tracks.isEmpty)
                 if isLikedPlaylist {
                     PillButton(title: "心动模式", icon: "heart") {
                         app.startIntelligence()
@@ -2450,6 +2541,7 @@ struct ProfileView: View {
             VStack(alignment: .leading, spacing: 36) {
                 headerCard
                 entriesRow
+                toolsRow
                 if auth.isLoggedIn {
                     playlistsSection
                 }
@@ -2659,6 +2751,23 @@ struct ProfileView: View {
         }
         .buttonStyle(TXPressStyle())
         .accessibilityLabel("\(label)，\(sub)")
+    }
+
+    // 听歌报告 / 歌单导入导出 / 听歌足迹
+    private var toolsRow: some View {
+        HStack(spacing: 10) {
+            entryCard(icon: "chart.pie", label: "听歌报告", sub: "本地统计") {
+                app.go(.report)
+            }
+            entryCard(icon: "arrow.up.arrow.down", label: "导入导出",
+                      sub: "歌单搬家") {
+                app.go(.transfer)
+            }
+            entryCard(icon: "clock.arrow.circlepath", label: "听歌足迹",
+                      sub: "\(app.playLog.count) 次") {
+                app.go(.footprint)
+            }
+        }
     }
 
     // MARK: 我的歌单 / 最近播放 / 听歌排行 Top5 / 我的收藏（未登录）
@@ -2932,7 +3041,9 @@ struct ChristmasView: View {
         var collected: [Track] = []
         var seen = Set<String>()
         await withTaskGroup(of: [Track].self) { group in
-            for src in SourceInfo.all where app.enabledSources.contains(src.id) {
+            // Apple 试听/YT Music 标灰不参与圣诞聚合
+            for src in SourceInfo.all where app.enabledSources.contains(src.id)
+                && src.id != "apple" && src.id != "ytmusic" {
                 group.addTask {
                     (try? await MusicAPI.search(source: src.id, keyword: "圣诞")) ?? []
                 }
@@ -3175,6 +3286,8 @@ struct SettingsView: View {
                 accountSection
                 sourcesSection
                 qualitySection
+                EqualizerSection()
+                EffectsSection()
                 backgroundSection
                 atmosphereSection
                 appearanceSection
@@ -3333,10 +3446,18 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("后台播放")
             GlassCard(corner: TX.radiusLarge) {
-                Text("这是原生 App，切到别的 App、锁屏都会继续播放；锁屏和控制中心可以暂停、切歌、拖进度。")
-                    .font(TXFont.font(size: 14)).foregroundColor(pal.dim)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(20)
+                VStack(spacing: 0) {
+                    Text("这是原生 App，切到别的 App、锁屏都会继续播放；锁屏和控制中心可以暂停、切歌、拖进度。")
+                        .font(TXFont.font(size: 14)).foregroundColor(pal.dim)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 20).padding(.bottom, 14)
+                    Rectangle().fill(pal.hairline).frame(height: 1)
+                        .padding(.horizontal, 20)
+                    toggleRow(title: "锁屏显示歌词",
+                              note: "锁屏副行逐行显示当前歌词",
+                              isOn: $app.lockLyricsOn)
+                }
             }
         }
     }
@@ -3693,6 +3814,13 @@ struct TrackMenuSheet: View {
                         menuRow(icon: "arrow.down.circle",
                                 label: downloading ? "下载中…" : "下载到本机") {
                             Task { await download() }
+                        }
+                    }
+
+                    menuRow(icon: "info.circle", label: "歌曲信息") {
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            app.infoTrack = track
                         }
                     }
 

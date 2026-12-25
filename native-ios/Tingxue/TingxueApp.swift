@@ -19,6 +19,11 @@ enum Route: Equatable {
     case collection
     case local
     case settings
+    case report
+    case transfer
+    case radio
+    case mood
+    case footprint
 }
 
 @MainActor
@@ -35,6 +40,12 @@ final class AppState: ObservableObject {
     @Published var glowOn: Bool {
         didSet { UserDefaults.standard.set(glowOn, forKey: "xy-glow") }
     }
+    @Published var lockLyricsOn: Bool {
+        didSet {
+            UserDefaults.standard.set(lockLyricsOn, forKey: "xy-lock-lyrics")
+            player?.lockLyricsOn = lockLyricsOn  // 转发给播放器，锁屏立刻生效
+        }
+    }
     @Published var br: Int {
         didSet {
             UserDefaults.standard.set(br, forKey: "ncm-br")
@@ -43,6 +54,26 @@ final class AppState: ObservableObject {
     }
     @Published var enabledSources: [String] {
         didSet { UserDefaults.standard.set(enabledSources, forKey: "xy-sources") }
+    }
+    // 1.0.16：大字歌词 / 均衡器预设（仅保存，未生效，见 Features.swift）/
+    // 播放页视觉效果开关（默认开，设置可关）
+    @Published var bigLyricsOn: Bool {
+        didSet { UserDefaults.standard.set(bigLyricsOn, forKey: "xy-big-lyrics") }
+    }
+    @Published var eqPreset: EqPreset {
+        didSet { UserDefaults.standard.set(eqPreset.rawValue, forKey: "xy-eq-preset") }
+    }
+    @Published var flowBgOn: Bool {
+        didSet { UserDefaults.standard.set(flowBgOn, forKey: "xy-fx-flow") }
+    }
+    @Published var spectrumOn: Bool {
+        didSet { UserDefaults.standard.set(spectrumOn, forKey: "xy-fx-spectrum") }
+    }
+    @Published var lyricSnowOn: Bool {
+        didSet { UserDefaults.standard.set(lyricSnowOn, forKey: "xy-fx-lyric-snow") }
+    }
+    @Published var festivalFxOn: Bool {
+        didSet { UserDefaults.standard.set(festivalFxOn, forKey: "xy-fx-festival") }
     }
     @Published var collection: [Track] = []
     @Published var recent: [Track] = []
@@ -54,6 +85,8 @@ final class AppState: ObservableObject {
     @Published var menuPlaylistMine: Bool = false
     @Published var menuOnRemoved: (() -> Void)? = nil
     @Published var commentTrack: Track? = nil
+    @Published var infoTrack: Track? = nil
+    @Published var playLog: [PlayLogEntry] = []
     @Published var mvTrack: Track? = nil
     @Published var toastMessage: String? = nil
     private var toastTask: Task<Void, Never>?
@@ -67,11 +100,31 @@ final class AppState: ObservableObject {
         snowOn = d.object(forKey: "xy-snow") as? Bool ?? true
         vinylOn = d.object(forKey: "xy-vinyl") as? Bool ?? true
         glowOn = d.object(forKey: "xy-glow") as? Bool ?? true
+        lockLyricsOn = d.object(forKey: "xy-lock-lyrics") as? Bool ?? true
         let savedBr = d.integer(forKey: "ncm-br")
         br = savedBr > 0 ? savedBr : 320000
         let savedSources = d.stringArray(forKey: "xy-sources") ?? []
         let valid = SourceInfo.all.map { $0.id }.filter { savedSources.contains($0) }
-        enabledSources = valid.isEmpty ? SourceInfo.all.map { $0.id } : valid
+        // 新源默认开：xy-sources-known 记「已见过的源」；老用户没有这个键，
+        // 按加汽水之前的六源算已见，汽水自动启用一次；之后用户关掉不会再被打开
+        let legacySources = ["netease", "qq", "bilibili", "kugou", "kuwo", "migu"]
+        let knownSources = d.stringArray(forKey: "xy-sources-known") ?? legacySources
+        let newSources = SourceInfo.all.map { $0.id }.filter { !knownSources.contains($0) }
+        enabledSources = valid.isEmpty
+            ? SourceInfo.all.map { $0.id }
+            : SourceInfo.all.map { $0.id }.filter { valid.contains($0) || newSources.contains($0) }
+        d.set(enabledSources, forKey: "xy-sources")
+        d.set(SourceInfo.all.map { $0.id }, forKey: "xy-sources-known")
+        bigLyricsOn = d.object(forKey: "xy-big-lyrics") as? Bool ?? false
+        eqPreset = EqPreset(rawValue: d.string(forKey: "xy-eq-preset") ?? "") ?? .flat
+        flowBgOn = d.object(forKey: "xy-fx-flow") as? Bool ?? true
+        spectrumOn = d.object(forKey: "xy-fx-spectrum") as? Bool ?? true
+        lyricSnowOn = d.object(forKey: "xy-fx-lyric-snow") as? Bool ?? true
+        festivalFxOn = d.object(forKey: "xy-fx-festival") as? Bool ?? true
+        if let raw = d.data(forKey: "xy-play-log"),
+           let saved = try? JSONDecoder().decode([PlayLogEntry].self, from: raw) {
+            playLog = saved
+        }
         loadCollection()
         if let raw = d.data(forKey: "xy-recent"),
            let saved = try? JSONDecoder().decode([Track].self, from: raw) {
@@ -182,6 +235,31 @@ final class AppState: ObservableObject {
         saveCollection()
     }
 
+    /// 歌单导入批量入收藏：跳过已收藏与本地文件（文件不在这台设备上），
+    /// 返回实际加入/跳过数，调用方如实汇报。
+    @discardableResult
+    func importToCollection(_ tracks: [Track]) -> (added: Int, skipped: Int) {
+        var added = 0
+        var skipped = 0
+        var ids = collectionIds
+        for track in tracks {
+            if track.isLocal || ids.contains(track.id) {
+                skipped += 1
+            } else {
+                collection.append(track)
+                ids.insert(track.id)
+                added += 1
+            }
+        }
+        if added > 0 { saveCollection() }
+        return (added, skipped)
+    }
+
+    func clearPlayLog() {
+        playLog = []
+        UserDefaults.standard.removeObject(forKey: "xy-play-log")
+    }
+
     // MARK: 红心/收藏统一入口（照 App.tsx heartToggle/heartedTrack）
 
     func hearted(_ track: Track) -> Bool {
@@ -207,6 +285,18 @@ final class AppState: ObservableObject {
     }
 
     func rememberRecent(_ track: Track) {
+        // 听歌足迹：本地歌也记；同歌 30 秒内重复开播不重复记
+        let now = Date()
+        let duplicate = playLog.first.map {
+            $0.track.id == track.id && now.timeIntervalSince($0.at) < 30
+        } ?? false
+        if !duplicate {
+            playLog = Array(([PlayLogEntry(track: track, at: now)] + playLog)
+                .prefix(500))
+            if let raw = try? JSONEncoder().encode(playLog) {
+                UserDefaults.standard.set(raw, forKey: "xy-play-log")
+            }
+        }
         if track.isLocal { return }
         recent = [track] + recent.filter { $0.id != track.id }
         recent = Array(recent.prefix(30))
@@ -306,6 +396,9 @@ struct TingxueApp: App {
                 .onAppear {
                     player.downloads = downloads
                     player.br = app.br
+                    // player 是后注入的（app.player 下面才赋值）：注入时同步一次
+                    // 锁屏歌词开关，免得注入前 AppState 的值没转发到播放器。
+                    player.lockLyricsOn = app.lockLyricsOn
                     player.onError = { [weak app] msg in app?.toast(msg) }
                     player.onPlayed = { [weak app] track in app?.rememberRecent(track) }
                     app.auth = auth
@@ -443,6 +536,12 @@ struct RootView: View {
                 .environmentObject(app)
                 .environmentObject(auth)
         }
+        .sheet(item: $app.infoTrack) { track in
+            SongInfoSheet(track: track)
+                .font(TXFont.body)
+                .environmentObject(app)
+                .environmentObject(downloads)
+        }
         .fullScreenCover(item: $app.mvTrack) { track in
             MvView(track: track)
                 .font(TXFont.body)
@@ -477,6 +576,16 @@ struct RootView: View {
                 LocalView()
             case .settings:
                 SettingsView()
+            case .report:
+                ListeningReportView()
+            case .transfer:
+                PlaylistTransferView()
+            case .radio:
+                SnowRadioView()
+            case .mood:
+                MoodPickView()
+            case .footprint:
+                FootprintView()
             }
         } else {
             switch app.tab {
@@ -497,7 +606,11 @@ struct RootView: View {
                     || (t == .home && app.route == .christmas)
                     || (t == .library && isPlaylistRoute)
                     || (t == .search && isSearchRoute)
-                    || (t == .profile && app.route == .settings)
+                    || (t == .profile && (app.route == .settings
+                        || app.route == .report || app.route == .transfer
+                        || app.route == .footprint))
+                    || (t == .home && (app.route == .radio
+                        || app.route == .mood))
                 Button {
                     app.openTab(t)
                 } label: {
@@ -807,6 +920,7 @@ struct VinylView: View {
     var track: Track?
     var playing: Bool
     var size: CGFloat = 342
+    var progress: Double = 0  // 0...1，唱针随播放进度往里走
     @State private var baseAngle: Double = 0
     @State private var spinStart: Date? = nil
 
@@ -881,13 +995,27 @@ struct VinylView: View {
                 RoundedRectangle(cornerRadius: TX.radiusBadge)
                     .fill(Color(hex: 0x3F3F46))
                     .frame(width: 13, height: 36)
+                // 唱针尖：播放时一点红光，暂停熄掉
                 Circle().fill(Color(hex: 0xE0483E)).frame(width: 6, height: 6)
+                    .shadow(color: playing ? Color(hex: 0xE0483E).opacity(0.9)
+                                           : .clear,
+                            radius: playing ? 7 : 0)
                     .offset(y: 12)
             }
             .rotationEffect(.degrees(-26))
             .offset(x: -4, y: size * 0.48)
+            // 配重锤：转轴另一侧的小圆柱，唱臂更像真的
+            Capsule()
+                .fill(LinearGradient(colors: [Color(hex: 0x52525B),
+                                              Color(hex: 0x27272A)],
+                                     startPoint: .top, endPoint: .bottom))
+                .frame(width: 16, height: 22)
+                .offset(y: -30)
         }
-        .rotationEffect(.degrees(playing ? 23 : 3), anchor: .center)
+        // 播放时唱针落在盘面并随进度往里走（18°→28°），暂停抬回 3°
+        .rotationEffect(.degrees(playing
+                                 ? 18 + min(1, max(0, progress)) * 10 : 3),
+                        anchor: .center)
         .offset(x: size * 0.42, y: -size * 0.46)
         .animation(.easeInOut(duration: 0.9), value: playing)
         .shadow(color: .black.opacity(0.35), radius: 6, y: 3)

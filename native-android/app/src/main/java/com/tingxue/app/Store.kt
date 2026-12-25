@@ -80,20 +80,62 @@ object Store {
         get() = prefs.getBoolean("glow", true)
         set(v) = prefs.edit().putBoolean("glow", v).apply()
 
+    /** 锁屏/通知栏副行显示当前歌词行（默认开，与 iOS 同步）。 */
+    var lockLyricsEnabled: Boolean
+        get() = prefs.getBoolean("lockLyrics", true)
+        set(v) = prefs.edit().putBoolean("lockLyrics", v).apply()
+
+    /** 均衡器预设 id（1.0.16，见 Features.kt EqPreset；默认平坦=关）。 */
+    var eqPreset: String
+        get() = prefs.getString("eqPreset", "flat") ?: "flat"
+        set(v) = prefs.edit().putString("eqPreset", v).apply()
+
+    /** 大字歌词模式（1.0.16，播放页歌词字号放大，默认关）。 */
+    var bigLyrics: Boolean
+        get() = prefs.getBoolean("bigLyrics", false)
+        set(v) = prefs.edit().putBoolean("bigLyrics", v).apply()
+
+    /** 炫彩特效总开关（1.0.16：封面取色流动背景/频谱律动条/
+     *  歌词页粒子飘雪/节日彩蛋；默认开，低帧节流，设置可关）。 */
+    var fxEnabled: Boolean
+        get() = prefs.getBoolean("fx", true)
+        set(v) = prefs.edit().putBoolean("fx", v).apply()
+
     /** 播放音质 br（空间版 ncm-br，默认 320000；128/192/320/999k）。 */
     var br: Int
         get() = prefs.getInt("br", 320000)
         set(v) { prefs.edit().putInt("br", v).apply(); Api.br = v }
 
-    /** 启用的音乐源（空间版 xy-sources，至少留一个）。 */
+    /** 启用的音乐源（空间版 xy-sources，至少留一个）。
+     *  新源默认开：sourcesKnown 记「已见过的源」；老用户没有这个键，
+     *  按加汽水之前的六源算已见，汽水自动启用一次并落盘；
+     *  之后用户关掉不会再被打开。 */
     var enabledSources: List<Source>
         get() {
-            val raw = prefs.getString("sources", null) ?: return Source.entries.filter { it != Source.LOCAL }
+            val all = Source.entries.filter { it != Source.LOCAL }
+            val raw = prefs.getString("sources", null) ?: return all
             val saved = raw.split(",").map { it.trim() }
-            val valid = Source.entries.filter { it != Source.LOCAL && it.id in saved }
-            return valid.ifEmpty { Source.entries.filter { it != Source.LOCAL } }
+            val valid = all.filter { it.id in saved }
+            if (valid.isEmpty()) return all
+            val legacy = listOf("netease", "qq", "bilibili", "kugou", "kuwo", "migu")
+            val known = prefs.getString("sourcesKnown", null)
+                ?.split(",")?.map { it.trim() } ?: legacy
+            val fresh = all.filter { it.id !in known }
+            if (fresh.isEmpty()) return valid
+            val merged = all.filter { it in valid || it in fresh }
+            prefs.edit()
+                .putString("sources", merged.joinToString(",") { it.id })
+                .putString("sourcesKnown", all.joinToString(",") { it.id })
+                .apply()
+            return merged
         }
-        set(v) = prefs.edit().putString("sources", v.joinToString(",") { it.id }).apply()
+        set(v) {
+            val all = Source.entries.filter { it != Source.LOCAL }
+            prefs.edit()
+                .putString("sources", v.joinToString(",") { it.id })
+                .putString("sourcesKnown", all.joinToString(",") { it.id })
+                .apply()
+        }
 
     var playMode: PlayMode
         get() = PlayMode.entries.firstOrNull { it.name == prefs.getString("mode", null) }
@@ -112,7 +154,43 @@ object Store {
 
     fun rememberRecent(track: Track) {
         recent = listOf(track) + recent.filter { it.key != track.key }
+        // 1.0.16 听歌报告/足迹：本机播放次数 + 按日计数（只存本机；
+        // 此前版本没有次数数据，报告页如实标注「自 1.0.16 起累计」）
+        try {
+            val counts = JSONObject(prefs.getString("playCounts", "{}") ?: "{}")
+            counts.put(track.key, counts.optInt(track.key) + 1)
+            if (counts.length() > 600) {
+                // 防无限膨胀：只留次数最高的 500 首
+                val keep = counts.keys().asSequence()
+                    .sortedByDescending { counts.optInt(it) }.take(500).toSet()
+                counts.keys().asSequence().toList()
+                    .filter { it !in keep }.forEach { counts.remove(it) }
+            }
+            val days = JSONObject(prefs.getString("playDays", "{}") ?: "{}")
+            val today = java.time.LocalDate.now().toString()
+            days.put(today, days.optInt(today) + 1)
+            if (days.length() > 400) {
+                days.keys().asSequence().toList().sorted()
+                    .dropLast(366).forEach { days.remove(it) }
+            }
+            prefs.edit()
+                .putString("playCounts", counts.toString())
+                .putString("playDays", days.toString())
+                .apply()
+        } catch (e: Exception) { /* 统计失败不影响播放 */ }
     }
+
+    /** 本机每首歌播放次数（key=Track.key，1.0.16 起累计）。 */
+    fun playCounts(): Map<String, Int> = try {
+        val o = JSONObject(prefs.getString("playCounts", "{}") ?: "{}")
+        o.keys().asSequence().associateWith { o.optInt(it) }.filterValues { it > 0 }
+    } catch (e: Exception) { emptyMap() }
+
+    /** 本机按日播放次数（yyyy-MM-dd -> 次数，1.0.16 起累计）。 */
+    fun playDays(): Map<String, Int> = try {
+        val o = JSONObject(prefs.getString("playDays", "{}") ?: "{}")
+        o.keys().asSequence().associateWith { o.optInt(it) }.filterValues { it > 0 }
+    } catch (e: Exception) { emptyMap() }
 
     // 搜索历史（空间版 xy-search-history，上限 12）
     var searchHistory: List<String>

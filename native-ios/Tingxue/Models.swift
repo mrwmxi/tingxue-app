@@ -10,8 +10,8 @@ import UIKit
 
 struct Track: Identifiable, Codable, Hashable {
     var id: String            // "\(source):\(sid)"，本地为 local:<相对路径>
-    var source: String        // netease / qq / bilibili / kugou / kuwo / migu / local
-    var sid: String           // 网易云为歌曲 id，其余源为 mid/bvid/hash/rid/copyrightId
+    var source: String        // netease / qq / bilibili / kugou / kuwo / migu / bodian / qishui / local
+    var sid: String           // 网易云为歌曲 id，其余源为 mid/bvid/hash/rid；咪咕为 contentId|copyrightId
     var title: String
     var artist: String
     var album: String
@@ -27,10 +27,18 @@ struct Track: Identifiable, Codable, Hashable {
     var neteaseAlbumId: Int64?
     var mvId: Int64?
     var fee: Int?
+    // 汽水/波点会员歌未登录只给试听片段：preview=true 时行内标「试听」，
+    // previewStart 为片段在全曲中的起始秒（歌词对齐用）；Optional 兼容旧索引
+    var preview: Bool?
+    var previewStart: Double?
+    // 标灰但可点重试（如 YT Music 未登录被登录验证拦下）；Optional 兼容旧索引
+    var greyed: Bool?
 
     var sourceName: String { SourceInfo.name(source) }
     var isLocal: Bool { localFile != nil || source == "local" }
     var isExternal: Bool { source != "netease" && source != "local" }
+    var isPreview: Bool { preview == true }
+    var isGreyed: Bool { greyed == true }
     var neteaseId: Int64 { Int64(sid) ?? 0 }
 }
 
@@ -48,7 +56,11 @@ struct SourceInfo {
         SourceItem(id: "bilibili", name: "B站", desc: "视频音轨，翻唱/现场/游戏 BGM"),
         SourceItem(id: "kugou", name: "酷狗", desc: "搜歌、播放、歌词；付费歌如实标灰"),
         SourceItem(id: "kuwo", name: "酷我", desc: "搜歌、播放；暂无歌词"),
-        SourceItem(id: "migu", name: "咪咕", desc: "当前网络下搜索为空，暂时不可用"),
+        SourceItem(id: "migu", name: "咪咕", desc: "搜歌、播放、歌词；部分歌需登录/VIP，境外网络可能搜空"),
+        SourceItem(id: "bodian", name: "波点", desc: "波点音乐：搜歌、播放、歌词；会员歌只给试听片段并标注"),
+        SourceItem(id: "qishui", name: "汽水", desc: "汽水音乐：搜歌、播放、歌词；会员歌只给试听片段并标注"),
+        SourceItem(id: "apple", name: "Apple Music", desc: "Apple Music：官方 30 秒试听（台区曲库），完整版需订阅"),
+        SourceItem(id: "ytmusic", name: "YT Music", desc: "YouTube Music 搜歌；未登录播放常被登录验证拦下，标灰如实说明"),
     ]
     static func name(_ id: String) -> String {
         if id == "local" { return "本地" }

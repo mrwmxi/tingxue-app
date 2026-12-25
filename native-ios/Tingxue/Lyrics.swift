@@ -132,6 +132,7 @@ struct LyricsView: View {
     var lines: [LyricLine]
     var currentTime: Double
     var showTrans: Bool = true
+    var bigMode: Bool = false  // 大字歌词：21→30，翻译/署名同步放大
     var onSeek: (Double) -> Void
     @State private var manualUntil: Date = .distantPast
     @State private var showReturn = false
@@ -216,7 +217,7 @@ struct LyricsView: View {
         VStack(alignment: .leading, spacing: 0) {
             if credit {
                 Text(line.text)
-                    .font(TXFont.font(size: 14, weight: .medium))
+                    .font(TXFont.font(size: bigMode ? 17 : 14, weight: .medium))
                     .foregroundColor(pal.dim)
             } else if let words = line.words, active {
                 // 逐字只变文字色（照空间版 renderWords）：已唱 accent、
@@ -229,22 +230,25 @@ struct LyricsView: View {
                             : pal.text.opacity(0.38)
                     return acc + Text(w.text).foregroundColor(color)
                 }
-                .font(TXFont.font(size: 21, weight: .heavy))
+                .font(TXFont.font(size: bigMode ? 30 : 21, weight: .heavy))
             } else {
                 Text(line.text)
-                    .font(TXFont.font(size: 21, weight: active ? .heavy : .semibold))
+                    .font(TXFont.font(size: bigMode ? 30 : 21,
+                                      weight: active ? .heavy : .semibold))
                     .foregroundColor(pal.text)
             }
             if showTrans, let trans = line.trans, !trans.isEmpty {
                 Text(trans)
-                    .font(TXFont.font(size: 14, weight: active ? .semibold : .regular))
+                    .font(TXFont.font(size: bigMode ? 17 : 14,
+                                      weight: active ? .semibold : .regular))
                     .foregroundColor(pal.dim)
                     .padding(.top, 4)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 9)
-        .scaleEffect(active && !credit ? 1.07 : 1, anchor: .leading)
+        .padding(.vertical, bigMode ? 14 : 9)
+        .scaleEffect(active && !credit ? (bigMode ? 1.03 : 1.07) : 1,
+                     anchor: .leading)
         .opacity(credit ? 0.55 : active ? 1 : dist == 1 ? 0.62 : dist == 2 ? 0.42 : 0.28)
         .contentShape(Rectangle())
         .animation(.easeInOut(duration: 0.35), value: active)

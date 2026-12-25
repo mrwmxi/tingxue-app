@@ -25,6 +25,8 @@ data class PlaybackUiState(
     val rate: Float = 1f,
     val sleepEndMs: Long = 0,
     val sleepAfterTrack: Boolean = false,
+    val eqPreset: String = "flat",   // 均衡器预设 id（1.0.16）
+    val eqStatus: String = "",       // 均衡器应用结果/失败原因（显形）
 ) {
     val current: Track? get() = queue.getOrNull(index)
 }
@@ -60,6 +62,7 @@ object Commands {
     const val NEXT = "com.tingxue.NEXT"
     const val PREVIOUS = "com.tingxue.PREVIOUS"
     const val SEEK = "com.tingxue.SEEK"
+    const val SET_EQ = "com.tingxue.SET_EQ"
 }
 
 /** UI 侧控制器：通过 MediaController 连 PlaybackService，标准播放控制 + 自定义队列命令。 */
@@ -151,4 +154,6 @@ object PlayerController {
     fun next() = send(Commands.NEXT)
     fun previous() = send(Commands.PREVIOUS)
     fun seekTo(ms: Long) = send(Commands.SEEK, Bundle().apply { putLong("ms", ms) })
+    /** 均衡器预设（1.0.16）：服务把系统 Equalizer 挂到 ExoPlayer audioSession。 */
+    fun setEqPreset(id: String) = send(Commands.SET_EQ, Bundle().apply { putString("preset", id) })
 }

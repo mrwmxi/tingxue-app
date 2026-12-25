@@ -90,6 +90,15 @@ final class DownloadStore: ObservableObject {
         if isDownloaded(track) { throw APIError.message("已经下载过了") }
         if downloadingIds.contains(track.id) { throw APIError.message("正在下载中") }
         if !track.playable { throw APIError.message(track.reason.isEmpty ? "不可播，不能下载" : track.reason) }
+        if (track.source == "qishui" || track.source == "bodian") && track.isPreview {
+            throw APIError.message("\(track.sourceName)这首只有试听片段，不能下载冒充完整版（完整版需\(track.sourceName)会员）")
+        }
+        if track.source == "apple" && track.isPreview {
+            throw APIError.message("Apple Music 只有 30 秒试听，不能下载冒充完整版（完整版需订阅）")
+        }
+        if track.isGreyed {
+            throw APIError.message(track.reason.isEmpty ? "这首暂时不可播，不能下载" : track.reason)
+        }
         downloadingIds.insert(track.id)
         progress[track.id] = 0
         defer {
@@ -98,6 +107,12 @@ final class DownloadStore: ObservableObject {
             downloadTasks[track.id] = nil
         }
         let playable = try await MusicAPI.resolvePlayURL(track)
+        if (track.source == "qishui" || track.source == "bodian") && playable.trial {
+            throw APIError.message("\(track.sourceName)这首只有试听片段，不能下载冒充完整版（完整版需\(track.sourceName)会员）")
+        }
+        if track.source == "apple" && playable.trial {
+            throw APIError.message("Apple Music 只有 30 秒试听，不能下载冒充完整版（完整版需订阅）")
+        }
         var req = URLRequest(url: playable.url)
         req.setValue(HTTP.pcUA, forHTTPHeaderField: "User-Agent")
         for (k, v) in playable.headers { req.setValue(v, forHTTPHeaderField: k) }

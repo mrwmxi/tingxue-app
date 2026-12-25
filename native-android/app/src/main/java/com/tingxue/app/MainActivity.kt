@@ -266,6 +266,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
     var snow by remember { mutableStateOf(Store.snowEnabled) }
     var vinyl by remember { mutableStateOf(Store.vinylEnabled) }
     var glow by remember { mutableStateOf(Store.glowEnabled) }
+    var lockLyrics by remember { mutableStateOf(Store.lockLyricsEnabled) }
     var enabledSources by remember { mutableStateOf(Store.enabledSources) }
     var brState by remember { mutableStateOf(Store.br) }
     var collectionTracks by remember { mutableStateOf(Store.collection) }
@@ -284,6 +285,12 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
     var rankWeekly by remember { mutableStateOf(true) }
     var showQueue by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    // 1.0.16：炫彩特效开关 / 报告·导入导出·心情页 / 歌曲信息弹窗
+    var fx by remember { mutableStateOf(Store.fxEnabled) }
+    var showReport by remember { mutableStateOf(false) }
+    var showImportExport by remember { mutableStateOf(false) }
+    var showMood by remember { mutableStateOf(false) }
+    var infoTrack by remember { mutableStateOf<Track?>(null) }
 
     var profile by remember { mutableStateOf(Store.profile) }
     var likedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -659,11 +666,43 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
             likedIds.contains(track.sid.toLongOrNull() ?: -1L)
         else collectionTracks.any { it.key == track.key }
 
+    /** 雪夜电台（1.0.16 原创）：本地收藏+最近+已下载混播洗牌开播。 */
+    fun openSnowRadio() {
+        val mix = (collectionTracks + recentTracks + downloads.map { it.track })
+            .distinctBy { it.key }.filter { it.playable }
+        if (mix.size < 3) {
+            showToast("雪夜电台需要至少 3 首本地歌曲，先收藏或听几首歌")
+            return
+        }
+        val shuffled = mix.shuffled()
+        fmMode = false
+        PlayerController.setMode(PlayMode.SEQUENCE)
+        PlayerController.playQueue(shuffled, 0)
+        playerLyrics = false
+        showPlayer = true
+        showToast("雪夜电台开播 · ${shuffled.size} 首本地混播")
+    }
+
+    /** 导入曲目合并进本地收藏（去重），返回新增数。 */
+    fun importToCollection(tracks: List<Track>): Int {
+        val existing = collectionTracks.map { it.key }.toSet()
+        val fresh = tracks.distinctBy { it.key }.filter { it.key !in existing }
+        if (fresh.isNotEmpty()) {
+            collectionTracks = collectionTracks + fresh
+            Store.collection = collectionTracks
+        }
+        return fresh.size
+    }
+
     BackHandler(enabled = showPlayer || collection != null || showChristmasList ||
         openPlaylist != null || artistDetail != null || albumDetail != null ||
-        showSettings || tab != Tab.HOME) {
+        showSettings || showReport || showImportExport || showMood ||
+        tab != Tab.HOME) {
         when {
             showPlayer -> showPlayer = false
+            showReport -> showReport = false
+            showImportExport -> showImportExport = false
+            showMood -> showMood = false
             showSettings -> showSettings = false
             artistDetail != null -> artistDetail = null
             albumDetail != null -> albumDetail = null
@@ -734,10 +773,31 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                     onShuffle = { playAllShuffled(it) },
                     onHeart = { onLike(it) }, onMenu = { menuTrack = it },
                 )
+                showReport -> ListeningReportScreen(
+                    recent = recentTracks,
+                    collection = collectionTracks,
+                    playCounts = Store.playCounts(),
+                    playDays = Store.playDays(),
+                    onBack = { showReport = false },
+                    onPlay = { list, tr -> fmMode = false; playFromList(list, tr) },
+                )
+                showImportExport -> ImportExportScreen(
+                    collection = collectionTracks,
+                    recent = recentTracks,
+                    onBack = { showImportExport = false },
+                    onImportTracks = { importToCollection(it) },
+                    onToast = { showToast(it) },
+                )
+                showMood -> MoodScreen(
+                    onBack = { showMood = false },
+                    onPlay = { list, tr -> fmMode = false; playFromList(list, tr) },
+                    onToast = { showToast(it) },
+                )
                 showSettings -> SettingsScreen(
                     profile = profile,
                     darkTheme = darkTheme,
                     snow = snow, vinyl = vinyl, glow = glow,
+                    lockLyrics = lockLyrics,
                     enabledSources = enabledSources,
                     br = brState,
                     downloadCount = downloads.size,
@@ -747,6 +807,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                     onSnowChange = { snow = it; Store.snowEnabled = it },
                     onVinylChange = { vinyl = it; Store.vinylEnabled = it },
                     onGlowChange = { glow = it; Store.glowEnabled = it },
+                    onLockLyricsChange = { lockLyrics = it; Store.lockLyricsEnabled = it },
                     onSourcesChange = { enabledSources = it; Store.enabledSources = it },
                     onBrChange = {
                         brState = it; Store.br = it
@@ -760,6 +821,13 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                         showToast("已退出登录")
                     },
                     onOpenDownloads = { showSettings = false; tab = Tab.FAVORITES },
+                    fx = fx,
+                    onFxChange = { fx = it; Store.fxEnabled = it },
+                    eqStatus = playback.eqStatus,
+                    onOpenReport = { showSettings = false; showReport = true },
+                    onOpenImportExport = {
+                        showSettings = false; showImportExport = true
+                    },
                     onToast = { showToast(it) },
                 )
                 else -> when (tab) {
@@ -889,6 +957,10 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                         hearted = { hearted(it) },
                         onLogin = { showLogin = true },
                         onOpenSettings = { showSettings = true },
+                        onSnowRadio = { openSnowRadio() },
+                        onMood = { showMood = true },
+                        onReport = { showReport = true },
+                        onImportExport = { showImportExport = true },
                         onOpenPlaylist = { openPlaylistDetail(it) },
                         onGoPlaylists = { tab = Tab.PLAYLISTS },
                         onRecent = { openRecent() },
@@ -924,6 +996,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
             TabCapsule(tab = tab, onSelect = { t ->
                 tab = t
                 showSettings = false
+                showReport = false; showImportExport = false; showMood = false
                 collection = null
                 showChristmasList = false
                 artistDetail = null; albumDetail = null
@@ -955,7 +1028,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                 likedIds = likedIds,
                 collectionKeys = collectionTracks.map { it.key }.toSet(),
                 profile = profile,
-                vinyl = vinyl, glow = glow, br = brState,
+                vinyl = vinyl, glow = glow, fx = fx, br = brState,
                 onBrChange = {
                     brState = it; Store.br = it; showToast("音质已切换，下一首生效")
                 },
@@ -1015,6 +1088,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                 onSimilar = { openSimilar(track) },
                 onMv = { mvTrack = track },
                 onDownload = { Downloads.download(track) },
+                onSongInfo = { infoTrack = track },
                 onRefreshPlaylists = { refreshAccount() },
                 onRemovedFromPlaylist = {
                     playlistTracks = playlistTracks.filter { it.key != track.key }
@@ -1037,6 +1111,13 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                 track = track,
                 onDismiss = { mvTrack = null },
                 onToast = { showToast(it) },
+            )
+        }
+
+        infoTrack?.let { track ->
+            SongInfoDialog(
+                track = track, br = brState,
+                onDismiss = { infoTrack = null },
             )
         }
 
@@ -1562,6 +1643,7 @@ private fun TrackMenuSheet(
     onSimilar: () -> Unit,
     onMv: () -> Unit,
     onDownload: () -> Unit,
+    onSongInfo: () -> Unit = {},
     onRefreshPlaylists: () -> Unit,
     onRemovedFromPlaylist: () -> Unit,
 ) {
@@ -1616,6 +1698,7 @@ private fun TrackMenuSheet(
                     if (track.mvId > 0) MenuRow("播放 MV") { onDismiss(); onMv() }
                 }
                 MenuRow("下载到本机") { onDownload(); onDismiss() }
+                MenuRow("歌曲信息") { onDismiss(); onSongInfo() }
                 if (fmMode && track.source == Source.NETEASE) {
                     MenuRow("不感兴趣") {
                         scope.launch {
@@ -3840,6 +3923,10 @@ private fun ProfileScreen(
     hearted: (Track) -> Boolean,
     onLogin: () -> Unit,
     onOpenSettings: () -> Unit,
+    onSnowRadio: () -> Unit = {},
+    onMood: () -> Unit = {},
+    onReport: () -> Unit = {},
+    onImportExport: () -> Unit = {},
     onOpenPlaylist: (PlaylistInfo) -> Unit,
     onGoPlaylists: () -> Unit,
     onRecent: () -> Unit,
@@ -3930,6 +4017,14 @@ private fun ProfileScreen(
                     }
                     Spacer(Modifier.height(20.dp))
                     SettingsCard {
+                        ProfileEntryRow("雪夜电台", "本地收藏与最近混播", onSnowRadio)
+                        SettingsDivider()
+                        ProfileEntryRow("心情选歌", "选个心情，搜歌成单开播", onMood)
+                        SettingsDivider()
+                        ProfileEntryRow("听歌报告", "常听歌手、来源与听歌足迹", onReport)
+                        SettingsDivider()
+                        ProfileEntryRow("歌单导入导出", "分享歌单，粘贴文本导入", onImportExport)
+                        SettingsDivider()
                         ProfileEntryRow("设置", "音乐源、音质、外观与关于", onOpenSettings)
                     }
                     Spacer(Modifier.height(28.dp))
@@ -4013,6 +4108,14 @@ private fun ProfileScreen(
                         ProfileEntryRow("最近播放", "账号里最近听过的歌", onRecent)
                         SettingsDivider()
                         ProfileEntryRow("听歌排行", "你最常听的歌", onRank)
+                        SettingsDivider()
+                        ProfileEntryRow("雪夜电台", "本地收藏与最近混播", onSnowRadio)
+                        SettingsDivider()
+                        ProfileEntryRow("心情选歌", "选个心情，搜歌成单开播", onMood)
+                        SettingsDivider()
+                        ProfileEntryRow("听歌报告", "常听歌手、来源与听歌足迹", onReport)
+                        SettingsDivider()
+                        ProfileEntryRow("歌单导入导出", "分享歌单，粘贴文本导入", onImportExport)
                         SettingsDivider()
                         ProfileEntryRow("设置", "音乐源、音质、外观与关于", onOpenSettings)
                     }
@@ -4158,6 +4261,7 @@ private fun SettingsScreen(
     snow: Boolean,
     vinyl: Boolean,
     glow: Boolean,
+    lockLyrics: Boolean,
     enabledSources: List<Source>,
     br: Int,
     downloadCount: Int,
@@ -4166,15 +4270,24 @@ private fun SettingsScreen(
     onSnowChange: (Boolean) -> Unit,
     onVinylChange: (Boolean) -> Unit,
     onGlowChange: (Boolean) -> Unit,
+    onLockLyricsChange: (Boolean) -> Unit,
     onSourcesChange: (List<Source>) -> Unit,
     onBrChange: (Int) -> Unit,
     onLogin: () -> Unit,
     onLogout: () -> Unit,
     onOpenDownloads: () -> Unit,
+    fx: Boolean = true,
+    onFxChange: (Boolean) -> Unit = {},
+    eqStatus: String = "",
+    onOpenReport: () -> Unit = {},
+    onOpenImportExport: () -> Unit = {},
     onToast: (String) -> Unit,
     onBack: () -> Unit = {},
 ) {
     var stats by remember { mutableStateOf<Api.UserStats?>(null) }
+    // 1.0.16：均衡器选中态 / 大字歌词（本地镜像，remember 无条件前置）
+    var eqSelected by remember { mutableStateOf(Store.eqPreset) }
+    var bigLyrics by remember { mutableStateOf(Store.bigLyrics) }
     LaunchedEffect(profile?.userId) {
         stats = profile?.let {
             try { Api.fetchUserStats(it.userId) } catch (e: Exception) { null }
@@ -4257,7 +4370,11 @@ private fun SettingsScreen(
                     Source.BILIBILI to "视频音轨，翻唱/现场/游戏 BGM",
                     Source.KUGOU to "搜歌、播放、歌词；付费歌如实标灰",
                     Source.KUWO to "搜歌、播放；暂无歌词",
-                    Source.MIGU to "当前网络下搜索为空，暂时不可用",
+                    Source.MIGU to "搜歌、播放、歌词；部分歌需登录/VIP，境外网络可能搜空",
+                    Source.BODIAN to "波点音乐：搜歌、播放、歌词；会员歌只给试听片段并标注",
+                    Source.QISHUI to "汽水音乐：搜歌、播放、歌词；会员歌只给试听片段并标注",
+                    Source.APPLE to "Apple Music：官方 30 秒试听（台区曲库），完整版需订阅",
+                    Source.YTMUSIC to "YouTube Music 搜歌；未登录播放常被登录验证拦下，标灰如实说明",
                 )
                 Source.entries.filter { it != Source.LOCAL }.forEachIndexed { i, src ->
                     if (i > 0) SettingsDivider()
@@ -4305,6 +4422,22 @@ private fun SettingsScreen(
                 modifier = Modifier.padding(start = 4.dp, top = 8.dp))
 
             Spacer(Modifier.height(24.dp))
+            SettingsSection("均衡器")
+            SettingsCard {
+                Column(Modifier.padding(16.dp)) {
+                    EqPresetChips(
+                        selectedId = eqSelected,
+                        status = eqStatus,
+                    ) { preset ->
+                        eqSelected = preset.id
+                        Store.eqPreset = preset.id
+                        PlayerController.setEqPreset(preset.id)
+                        onToast("均衡器：${preset.label}")
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
             SettingsSection("后台播放")
             SettingsCard {
                 Column(Modifier.padding(16.dp)) {
@@ -4318,6 +4451,9 @@ private fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                SettingsDivider()
+                SwitchRow("锁屏显示歌词", "通知栏和锁屏副行逐行显示当前歌词",
+                    lockLyrics, onLockLyricsChange)
             }
 
             Spacer(Modifier.height(24.dp))
@@ -4328,6 +4464,16 @@ private fun SettingsScreen(
                 SwitchRow("黑胶唱片", "播放页封面变唱片，播放时转动、暂停停下", vinyl, onVinylChange)
                 SettingsDivider()
                 SwitchRow("封面光晕", "封面呼吸光晕，背景氛围缓慢流动", glow, onGlowChange)
+                SettingsDivider()
+                SwitchRow(
+                    "炫彩特效",
+                    "封面取色流动背景、频谱律动条、歌词页粒子飘雪、节日彩蛋（低帧不卡）",
+                    fx, onFxChange,
+                )
+                SettingsDivider()
+                SwitchRow("大字歌词", "播放页歌词字号放大，离远也看得清", bigLyrics) {
+                    bigLyrics = it; Store.bigLyrics = it
+                }
             }
 
             Spacer(Modifier.height(24.dp))
@@ -4363,6 +4509,14 @@ private fun SettingsScreen(
             }
 
             Spacer(Modifier.height(24.dp))
+            SettingsSection("我的数据")
+            SettingsCard {
+                ProfileEntryRow("听歌报告", "常听歌手、来源分布与听歌足迹", onOpenReport)
+                SettingsDivider()
+                ProfileEntryRow("歌单导入导出", "导出 JSON/TXT 分享，粘贴文本导入", onOpenImportExport)
+            }
+
+            Spacer(Modifier.height(24.dp))
             SettingsSection("关于")
             SettingsCard {
                 Column(Modifier.padding(16.dp)) {
@@ -4370,7 +4524,7 @@ private fun SettingsScreen(
                         SnowflakeMark(Modifier.size(28.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("听雪 1.0.14", fontSize = 15.sp,
+                            Text("听雪 1.0.16", fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface)
                             Text("只播公开与账号有权播放的内容，不解锁 VIP",

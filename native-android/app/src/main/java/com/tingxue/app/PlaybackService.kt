@@ -13,6 +13,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.FlagSet
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -24,6 +26,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,6 +61,20 @@ class PlaybackService : MediaSessionService() {
     private var sleepAfterTrack = false
     private var sleepJob: Job? = null
     private var resolveJob: Job? = null
+    private var eqPresetId: String = "flat" // 均衡器预设（1.0.16）
+    private var eqStatus: String = ""
+
+    // ---- 锁屏/通知栏歌词（与 iOS 同步，默认开）----
+    // 当前曲歌词行注入 QueuePlayer 对外报的 MediaMetadata.artist
+    // （副行），albumTitle 挪放「歌手 · 专辑」；关/无歌词/前奏恢复
+    // 原 artist。注入只改 session 对外元数据，完全不碰 ExoPlayer
+    // 的 MediaSource/timeline，播放零打断（见 QueuePlayer 注释）。
+    private lateinit var queuePlayer: QueuePlayer
+    private var lyricsJob: Job? = null
+    private var lyricsKey: String? = null // 已加载/已尝试拉歌词的 track key
+    private var lyricLines: List<LyricLine> = emptyList()
+    private var shownLyricLine: String? = null // 当前注入副行的歌词行
+    private var shownLyricKey: String? = null // 该行所属 track key（防串话）
 
     override fun onCreate() {
         super.onCreate()
@@ -78,8 +95,11 @@ class PlaybackService : MediaSessionService() {
             .build()
         exo.repeatMode = if (mode == PlayMode.REPEAT_ONE) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         exo.addListener(playerListener)
+        // 均衡器：恢复上次预设（session 可能尚未初始化，播放时再应用一次）
+        eqPresetId = Store.eqPreset
+        applyEq()
 
-        val queuePlayer = QueuePlayer(exo)
+        queuePlayer = QueuePlayer(exo)
         val sessionActivity = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java),
@@ -117,6 +137,7 @@ class PlaybackService : MediaSessionService() {
             release()
         }
         session = null
+        EqualizerEngine.release()
         super.onDestroy()
     }
 
@@ -140,6 +161,9 @@ class PlaybackService : MediaSessionService() {
 
     private fun playCurrent() {
         val track = queue.getOrNull(index) ?: return
+        // 切歌先撤下上一首的锁屏歌词行，再异步拉这首的（本地缓存优先）
+        resetLockLyrics()
+        ensureLockLyrics(track)
         resolveJob?.cancel()
         PlaybackState.update { it.copy(loading = true, positionMs = 0, durationMs = track.durationSec * 1000L) }
         resolveJob = scope.launch {
@@ -191,6 +215,7 @@ class PlaybackService : MediaSessionService() {
                 val source = ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(item)
                 exo.setMediaSource(source)
                 exo.prepare()
+                applyEq() // audioSession 就绪后确保预设挂上（换曲不重复建 EQ）
                 exo.playbackParameters = PlaybackParameters(rate)
                 exo.play()
                 consecutiveErrors = 0
@@ -239,6 +264,7 @@ class PlaybackService : MediaSessionService() {
         if (queue.isEmpty()) return
         if (exo.currentPosition > 3000) {
             exo.seekTo(0)
+            updateLockLyricLine()
             publish()
             return
         }
@@ -271,6 +297,7 @@ class PlaybackService : MediaSessionService() {
 
     private fun seekInternal(ms: Long) {
         exo.seekTo(ms.coerceAtLeast(0))
+        updateLockLyricLine() // 拖进度后副行立刻跟到新位置的歌词行
         publish()
     }
 
@@ -332,6 +359,18 @@ class PlaybackService : MediaSessionService() {
         publish()
     }
 
+    /** 均衡器预设应用到 ExoPlayer audioSession（1.0.16）；失败显形到 eqStatus。 */
+    private fun applyEq() {
+        eqStatus = EqualizerEngine.apply(exo.audioSessionId, EqPreset.from(eqPresetId))
+    }
+
+    private fun setEqPreset(id: String) {
+        eqPresetId = EqPreset.from(id).id
+        Store.eqPreset = eqPresetId
+        applyEq()
+        publish()
+    }
+
     private fun setRate(r: Float) {
         rate = r; exo.playbackParameters = PlaybackParameters(r); publish()
     }
@@ -364,11 +403,79 @@ class PlaybackService : MediaSessionService() {
                 rate = rate,
                 sleepEndMs = sleepEndMs,
                 sleepAfterTrack = sleepAfterTrack,
+                eqPreset = eqPresetId,
+                eqStatus = eqStatus,
                 isPlaying = exo.isPlaying,
                 durationMs = if (exo.duration > 0) exo.duration
                 else (queue.getOrNull(index)?.durationSec ?: 0) * 1000L,
             )
         }
+    }
+
+    // ---------------- 锁屏/通知栏歌词 ----------------
+
+    /** 切歌/清队列：撤下已注入的歌词行，作废上一首的歌词与拉取任务。 */
+    private fun resetLockLyrics() {
+        lyricsJob?.cancel(); lyricsJob = null
+        lyricsKey = null
+        lyricLines = emptyList()
+        if (shownLyricLine != null) {
+            shownLyricLine = null; shownLyricKey = null
+            if (::queuePlayer.isInitialized) queuePlayer.notifyMediaMetadataChanged()
+        } else {
+            shownLyricKey = null
+        }
+    }
+
+    /**
+     * 异步拉当前曲歌词：已下载的本地缓存优先，否则走 Api.fetchLyrics
+     * （与播放页同一条路）。开关关时不拉（不白耗流量）；ticker 每拍
+     * 都调，中途把开关打开也能补拉。同一首只尝试一次，无歌词/拉取
+     * 失败不反复重试，副行保持歌手。
+     */
+    private fun ensureLockLyrics(track: Track) {
+        if (!Store.lockLyricsEnabled) return
+        if (lyricsKey == track.key) return
+        lyricsKey = track.key
+        lyricLines = emptyList()
+        lyricsJob?.cancel()
+        lyricsJob = scope.launch {
+            val lines = try {
+                val raw = Downloads.localLyrics(track) ?: Api.fetchLyrics(track)
+                raw?.let { LyricsParser.parse(it.yrc, it.lrc, it.tlyric) } ?: emptyList()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+            // 防切歌串话：歌词回来时当前曲已换了就丢弃，不上别人的行
+            if (lyricsKey != track.key || queue.getOrNull(index)?.key != track.key) {
+                return@launch
+            }
+            lyricLines = lines
+            updateLockLyricLine() // 歌词到手立刻上副行，不等下一拍 ticker
+        }
+    }
+
+    /**
+     * 按当前进度算当前歌词行，与已注入的行不同才派发元数据变更
+     * （逐行更新，不跟着 500ms ticker 一直刷通知）。开关关、无歌词、
+     * 前奏/空行、解析流地址期间（Exo 里还是上一首）都恢复歌手行。
+     * 单曲循环/拖进度由 ticker 与 seek 入口反复调这里自然跟随。
+     */
+    private fun updateLockLyricLine() {
+        val track = queue.getOrNull(index)
+        val line: String? = if (track != null && Store.lockLyricsEnabled &&
+            lyricsKey == track.key && exo.currentMediaItem?.mediaId == track.key
+        ) {
+            val idx = LyricsParser.currentIndex(lyricLines, exo.currentPosition / 1000f)
+            lyricLines.getOrNull(idx)?.text?.trim()?.takeIf { it.isNotEmpty() }
+        } else null
+        val key = if (line != null) track?.key else null
+        if (line == shownLyricLine && key == shownLyricKey) return
+        shownLyricLine = line
+        shownLyricKey = key
+        if (::queuePlayer.isInitialized) queuePlayer.notifyMediaMetadataChanged()
     }
 
     private fun startTicker() {
@@ -384,6 +491,9 @@ class PlaybackService : MediaSessionService() {
                         )
                     }
                 }
+                // 锁屏歌词：补拉（开关中途打开）+ 逐行跟随，行没变不派发
+                queue.getOrNull(index)?.let { ensureLockLyrics(it) }
+                updateLockLyricLine()
                 delay(500)
             }
         }
@@ -430,6 +540,21 @@ class PlaybackService : MediaSessionService() {
      * play/pause/seekTo/seekBack/seekForward/stop 等标准命令
      * 全部覆写转发到与 App 内相同的服务队列逻辑（playInternal
      * 等统一入口），系统控件与迷你条/播放页行为一致。
+     *
+     * 锁屏歌词也注入在这一层：getMediaMetadata/getCurrentMediaItem
+     * 把 artist 副行换成当前歌词行、albumTitle 挪放「歌手 · 专辑」，
+     * 并向注册的监听者派发 EVENT_MEDIA_METADATA_CHANGED，通知栏
+     * （DefaultMediaNotificationProvider 读 session.player 的
+     * mediaMetadata.artist 作副行）、锁屏/控制中心（legacy 平台
+     * MediaSession 同步同一份元数据）随之逐行更新。选这条路而非
+     * exo.replaceMediaItem：官方虽说同 uri 只改元数据可无缝续播，
+     * 但本服务是 setMediaSource(自定义 ProgressiveMediaSource，
+     * 带 B站 Referer 等请求头）喂的单曲，replace 会经 Exo 默认
+     * MediaSourceFactory 重建 source、靠 canUpdateMediaSource 的
+     * uri 相等才保留旧 source，任一源的 uri 形态不合就会逐行
+     * 重新缓冲甚至丢请求头；自定义通知 provider 只改通知文字
+     * 又管不到锁屏媒体卡。注入层完全不碰 Exo 的 source/timeline，
+     * 播放零打断，代价是自己维护监听者名单手动派发事件。
      */
     private inner class QueuePlayer(player: Player) : androidx.media3.common.ForwardingPlayer(player) {
         override fun getAvailableCommands(): Player.Commands =
@@ -448,6 +573,64 @@ class PlaybackService : MediaSessionService() {
         // ExoPlayer，否则上面宣称的上下曲命令对外仍是不可用。
         override fun isCommandAvailable(command: Int): Boolean =
             getAvailableCommands().contains(command)
+
+        // ---- 锁屏歌词元数据注入 ----
+        // ForwardingPlayer 不公开监听者名单，自己记一份才能在歌词行
+        // 变化时手动派发 EVENT_MEDIA_METADATA_CHANGED；注册仍走
+        // super.addListener，Exo 的事件照常转发且 player 实例是本层。
+        private val metadataListeners = mutableListOf<Player.Listener>()
+
+        override fun addListener(listener: Player.Listener) {
+            if (listener !in metadataListeners) metadataListeners.add(listener)
+            super.addListener(listener)
+        }
+
+        override fun removeListener(listener: Player.Listener) {
+            metadataListeners.remove(listener)
+            super.removeListener(listener)
+        }
+
+        override fun getMediaMetadata(): MediaMetadata {
+            val base = super.getMediaMetadata()
+            val line = shownLyricLine ?: return base
+            // 双重防串话：注入行所属 key 必须正是 Exo 当前曲的 mediaId
+            if (super.getCurrentMediaItem()?.mediaId != shownLyricKey) return base
+            val album = listOf(base.artist, base.albumTitle)
+                .mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
+                .joinToString(" · ")
+            return base.buildUpon()
+                .setArtist(line)
+                .setAlbumTitle(album.ifEmpty { null })
+                .build()
+        }
+
+        // legacy 平台会话/Android Auto 有的读 currentMediaItem 的
+        // 元数据而非 getMediaMetadata，一并注入，保持两处一致。
+        override fun getCurrentMediaItem(): MediaItem? =
+            super.getCurrentMediaItem()?.let { injectLyric(it) }
+
+        override fun getMediaItemAt(index: Int): MediaItem {
+            val item = super.getMediaItemAt(index)
+            return if (index == super.getCurrentMediaItemIndex()) injectLyric(item) else item
+        }
+
+        private fun injectLyric(item: MediaItem): MediaItem {
+            if (shownLyricLine == null || item.mediaId != shownLyricKey) return item
+            return item.buildUpon().setMediaMetadata(mediaMetadata).build()
+        }
+
+        /** 歌词行变化后通知所有监听者（通知栏/锁屏/控制器）刷新元数据。 */
+        @androidx.annotation.OptIn(UnstableApi::class)
+        fun notifyMediaMetadataChanged() {
+            val metadata = mediaMetadata
+            val events = Player.Events(
+                FlagSet.Builder().add(Player.EVENT_MEDIA_METADATA_CHANGED).build()
+            )
+            // 拷贝名单再派发，防监听者在回调里增删监听者
+            val listeners = metadataListeners.toList()
+            listeners.forEach { it.onMediaMetadataChanged(metadata) }
+            listeners.forEach { it.onEvents(this, events) }
+        }
 
         override fun play() = playInternal()
         override fun pause() = pauseInternal()
@@ -510,6 +693,7 @@ class PlaybackService : MediaSessionService() {
                 .add(SessionCommand(Commands.NEXT, Bundle.EMPTY))
                 .add(SessionCommand(Commands.PREVIOUS, Bundle.EMPTY))
                 .add(SessionCommand(Commands.SEEK, Bundle.EMPTY))
+                .add(SessionCommand(Commands.SET_EQ, Bundle.EMPTY))
                 .build()
             // 标准 Player 命令对所有控制器全放行（系统媒体卡/控制
             // 中心/锁屏/耳机键走这条，1.0.11 显式声明，不靠默认）；
@@ -588,6 +772,7 @@ class PlaybackService : MediaSessionService() {
                     .firstOrNull { it.name == args.getString("mode") }?.let { setMode(it) }
                 Commands.CLEAR_QUEUE -> {
                     queue = emptyList(); index = -1
+                    resetLockLyrics()
                     exo.stop(); exo.clearMediaItems(); publish()
                 }
                 Commands.ADD_QUEUE -> args.getString("track")?.let {
@@ -606,6 +791,7 @@ class PlaybackService : MediaSessionService() {
                 Commands.SEEK -> seekInternal(args.getLong("ms", 0))
                 Commands.SET_RATE -> setRate(args.getFloat("rate", 1f))
                 Commands.SET_SLEEP -> setSleep(args.getInt("mins", 0))
+                Commands.SET_EQ -> setEqPreset(args.getString("preset") ?: "flat")
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }

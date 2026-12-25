@@ -3,7 +3,8 @@ package com.tingxue.app
 import org.json.JSONObject
 
 /** 音乐来源，顺序/文案与空间版 SOURCE_ORDER/SOURCE_LABELS 一致：
- *  网易云 / QQ音乐 / B站 / 酷狗 / 酷我 / 咪咕（+本地）。只播公开可播，不解锁 VIP。 */
+ *  网易云 / QQ音乐 / B站 / 酷狗 / 酷我 / 咪咕 / 波点 / 汽水（+本地）。只播公开可播，不解锁 VIP；
+ *  汽水/波点会员歌未登录只给试听片段，preview=true 标「试听」。 */
 enum class Source(val id: String, val label: String) {
     NETEASE("netease", "网易云"),
     QQ("qq", "QQ音乐"),
@@ -11,6 +12,10 @@ enum class Source(val id: String, val label: String) {
     KUGOU("kugou", "酷狗"),
     KUWO("kuwo", "酷我"),
     MIGU("migu", "咪咕"),
+    BODIAN("bodian", "波点"),
+    QISHUI("qishui", "汽水"),
+    APPLE("apple", "Apple Music"),
+    YTMUSIC("ytmusic", "YT Music"),
     LOCAL("local", "本地");
 
     companion object {
@@ -35,6 +40,8 @@ data class Track(
     val artistId: Long = 0,        // 网易云歌手 id（歌手页）
     val mvId: Long = 0,
     val playCount: Int = 0,        // 听歌排行次数（1.0.13 独立字段，固定右列展示，不再拼进专辑名）
+    val preview: Boolean = false,  // 汽水/波点试听片段（完整版需会员），行内标「试听」
+    val previewStartMs: Long = 0,  // 片段在全曲中的起始偏移（歌词对齐用）
 ) {
     val key: String get() = "${source.id}:$sid"
 
@@ -46,6 +53,7 @@ data class Track(
         put("albumId", albumId); put("albumAudioId", albumAudioId)
         put("fee", fee); put("artistId", artistId); put("mvId", mvId)
         put("playCount", playCount)
+        put("preview", preview); put("previewStartMs", previewStartMs)
     }
 
     companion object {
@@ -66,6 +74,8 @@ data class Track(
             artistId = o.optLong("artistId"),
             mvId = o.optLong("mvId"),
             playCount = o.optInt("playCount"),
+            preview = o.optBoolean("preview"),
+            previewStartMs = o.optLong("previewStartMs"),
         )
     }
 }

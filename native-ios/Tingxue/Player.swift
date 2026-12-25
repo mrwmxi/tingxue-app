@@ -37,6 +37,15 @@ final class Player: ObservableObject {
     @Published var lyrics: [LyricLine] = []
     @Published var lyricsLoading: Bool = false
     @Published var lyricsError: String? = nil
+    // 锁屏歌词（默认开）：MPNowPlayingInfo 没有歌词字段，开启时把当前歌词行
+    // 写进 artist 副行逐行更新，歌手/专辑挪到 albumTitle 保留（见 updateNowPlaying）。
+    @Published var lockLyricsOn: Bool = true {
+        didSet {
+            guard oldValue != lockLyricsOn else { return }
+            UserDefaults.standard.set(lockLyricsOn, forKey: "xy-lock-lyrics")
+            updateNowPlaying()  // 开/关立刻反映到锁屏，不等下一行歌词
+        }
+    }
     @Published var rate: Double = 1 {
         didSet {
             UserDefaults.standard.set(rate, forKey: "xy-rate")
@@ -68,6 +77,7 @@ final class Player: ObservableObject {
     private var statusObservation: NSKeyValueObservation?
     private var consecutiveFailures = 0
     private var artworkCache: [String: UIImage] = [:]
+    private var lastLockLyricText: String?  // 上次已同步到锁屏的歌词行，防 timeObserver 每 0.25s 刷
     private var playToken = 0  // 防快速切歌时旧解析结果串话
     private var wantsPlay = true  // 加载解析中点暂停，解析完不能又自动播
 
@@ -87,6 +97,7 @@ final class Player: ObservableObject {
         }
         let savedRate = d.double(forKey: "xy-rate")
         rate = savedRate > 0 ? savedRate : 1
+        lockLyricsOn = d.object(forKey: "xy-lock-lyrics") as? Bool ?? true
         let savedProgress = d.double(forKey: "xy-progress")
         resumeAt = savedProgress > 3 ? savedProgress : nil
         currentTime = resumeAt ?? 0
@@ -105,6 +116,11 @@ final class Player: ObservableObject {
                 }
                 if let d = self.avPlayer.currentItem?.duration.seconds, d.isFinite, d > 0 {
                     self.duration = d
+                }
+                // 锁屏歌词逐行更新：只在歌词行真的变了才刷 nowPlayingInfo，
+                // 不能跟着 0.25s 的 timeObserver 一直刷（系统会限流/闪烁）。
+                if self.lockLyricsOn, self.currentLyricLine != self.lastLockLyricText {
+                    self.updateNowPlaying()  // 内部会把 lastLockLyricText 同步成当前行
                 }
             }
         }
@@ -521,6 +537,7 @@ final class Player: ObservableObject {
             lyrics = lines
             lyricsError = error
             lyricsLoading = false
+            updateNowPlaying()  // 歌词到手立刻上锁屏（暂停时 timeObserver 不跑，等不到行变化）
         }
     }
 
@@ -572,12 +589,27 @@ final class Player: ObservableObject {
         center.seekBackwardCommand.isEnabled = false
     }
 
+    /// 当前歌词行（前奏/无歌词/空行时为 nil），锁屏副行用。
+    var currentLyricLine: String? {
+        let idx = LyricsParser.currentIndex(lines: lyrics, time: currentTime)
+        guard idx >= 0, idx < lyrics.count else { return nil }
+        let text = lyrics[idx].text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
     func updateNowPlaying() {
         guard let track = current else {
+            lastLockLyricText = nil
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             MPNowPlayingInfoCenter.default().playbackState = .stopped
             return
         }
+        // 锁屏歌词：开且当前有歌词行时，artist 副行显示歌词，
+        // 歌手/专辑挪到 albumTitle（「歌手 · 专辑」，空的滤掉）保留信息；
+        // 关或无歌词（前奏/纯音乐/没拉到）恢复原样 artist=歌手、albumTitle=专辑。
+        // 无论开关都同步 lastLockLyricText，timeObserver 才不会重复刷同一行。
+        let lockLyric = lockLyricsOn ? currentLyricLine : nil
+        lastLockLyricText = currentLyricLine
         // 解析流地址期间（isLoading 且用户想播）也算 playing：
         // 切歌后 isPlaying 还没翻过来时，锁屏不该闪成暂停态。
         let playing = isPlaying || (isLoading && wantsPlay)
@@ -585,8 +617,11 @@ final class Player: ObservableObject {
             : max(0, currentTime)
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: track.title,
-            MPMediaItemPropertyArtist: track.artist,
-            MPMediaItemPropertyAlbumTitle: track.album,
+            MPMediaItemPropertyArtist: lockLyric ?? track.artist,
+            MPMediaItemPropertyAlbumTitle: lockLyric != nil
+                ? [track.artist, track.album].filter { !$0.isEmpty }
+                    .joined(separator: " · ")
+                : track.album,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
             // 用真实倍速，别写死 1.0，否则 1.5x/2x 时锁屏进度越推算越偏
             MPNowPlayingInfoPropertyPlaybackRate: playing ? rate : 0.0,

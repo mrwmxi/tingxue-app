@@ -430,7 +430,7 @@ fun TrackRow(
                     fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
                     color = when {
                         isCurrent -> accent
-                        !track.playable -> MaterialTheme.colorScheme.onSurfaceVariant
+                        !track.playable || track.greyed -> MaterialTheme.colorScheme.onSurfaceVariant
                         else -> MaterialTheme.colorScheme.onSurface
                     },
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -449,7 +449,17 @@ fun TrackRow(
                             .padding(horizontal = 4.dp),
                     )
                 }
-                if (!track.playable) {
+                if (track.preview) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "试听", color = accent, fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold, lineHeight = 16.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(Tx.radiusBadge))
+                            .border(0.5.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(Tx.radiusBadge))
+                            .padding(horizontal = 4.dp),
+                    )
+                }
+                if (!track.playable || track.greyed) {
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "不可播", color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -463,7 +473,7 @@ fun TrackRow(
             Text(
                 listOf(track.artist, track.album).filter { it.isNotEmpty() }
                     .joinToString(" · ") +
-                    if (!track.playable && track.reason.isNotEmpty()) " · ${track.reason}" else "",
+                    if ((!track.playable || track.greyed) && track.reason.isNotEmpty()) " · ${track.reason}" else "",
                 fontSize = 13.sp, lineHeight = 18.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -539,7 +549,7 @@ fun TrackRow(
                 isDownloaded -> Box(Modifier.size(Tx.touchSmall), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.CheckCircle, contentDescription = "已下载", tint = accent, modifier = Modifier.size(Tx.iconBtn))
                 }
-                track.playable -> TxIconButton(onClick = onDownload, modifier = Modifier.size(Tx.touchSmall)) {
+                track.playable && !track.greyed -> TxIconButton(onClick = onDownload, modifier = Modifier.size(Tx.touchSmall)) {
                     Icon(
                         Icons.Filled.Download, contentDescription = "下载离线听",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -667,6 +677,27 @@ fun Vinyl(
             val pivot = Offset(size.width * 0.90f, size.height * 0.045f)
             val armEnd = Offset(size.width * 0.90f, size.height * 0.585f)
             withTransform({ rotate(armAngle, pivot) }) {
+                // 配重锤（1.0.16 增强）：支点反方向的短臂 + 金属圆锤
+                val counterEnd = pivot + Offset(0f, -size.height * 0.075f)
+                drawLine(
+                    color = Color(0xFF8A909C),
+                    start = pivot, end = counterEnd,
+                    strokeWidth = size.minDimension * 0.013f,
+                    cap = StrokeCap.Round,
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xFFE8EAEE), Color(0xFF7C828E)),
+                        center = counterEnd, radius = size.minDimension * 0.030f,
+                    ),
+                    radius = size.minDimension * 0.030f,
+                    center = counterEnd,
+                )
+                drawCircle(
+                    color = Color(0xFF3A3F4A),
+                    radius = size.minDimension * 0.010f,
+                    center = counterEnd,
+                )
                 // 针臂（银灰，带柔影感的双层线）
                 drawLine(
                     color = Color.Black.copy(alpha = 0.35f),
@@ -678,6 +709,14 @@ fun Vinyl(
                     color = Color(0xFFB9BEC9),
                     start = pivot, end = armEnd,
                     strokeWidth = size.minDimension * 0.017f,
+                    cap = StrokeCap.Round,
+                )
+                // 针臂高光线（金属反光，1.0.16）
+                drawLine(
+                    color = Color.White.copy(alpha = 0.75f),
+                    start = pivot + Offset(-size.minDimension * 0.004f, 0f),
+                    end = armEnd + Offset(-size.minDimension * 0.004f, 0f),
+                    strokeWidth = size.minDimension * 0.005f,
                     cap = StrokeCap.Round,
                 )
                 // 针头块：末端斜置深灰小块 + 红色针点
@@ -697,12 +736,25 @@ fun Vinyl(
                         ),
                     )
                 }
+                // 针尖红点 + 播放时呼吸光晕（1.0.16）
+                val needle = armEnd + Offset(
+                    -size.minDimension * 0.018f, size.minDimension * 0.085f,
+                )
+                if (playing) drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(
+                            XmasRed.copy(alpha = 0.55f * breath),
+                            Color.Transparent,
+                        ),
+                        center = needle, radius = size.minDimension * 0.045f,
+                    ),
+                    radius = size.minDimension * 0.045f,
+                    center = needle,
+                )
                 drawCircle(
                     color = XmasRed,
                     radius = size.minDimension * 0.011f,
-                    center = armEnd + Offset(
-                        -size.minDimension * 0.018f, size.minDimension * 0.085f,
-                    ),
+                    center = needle,
                 )
             }
             // 支点座：金属圆 + 深色中心
@@ -718,6 +770,15 @@ fun Vinyl(
                 ),
                 radius = size.minDimension * 0.046f,
                 center = pivot,
+            )
+            // 支点玫红细环（1.0.16，与全 App 强调色呼应）
+            drawCircle(
+                color = Rose.copy(alpha = 0.85f),
+                radius = size.minDimension * 0.034f,
+                center = pivot,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = size.minDimension * 0.006f,
+                ),
             )
             drawCircle(
                 color = Color(0xFF3A3F4A),
