@@ -24,6 +24,7 @@ enum Route: Equatable {
     case radio
     case mood
     case footprint
+    case annual
 }
 
 @MainActor
@@ -587,6 +588,8 @@ struct RootView: View {
                 MoodPickView()
             case .footprint:
                 FootprintView()
+            case .annual:
+                AnnualReportView()
             }
         } else {
             switch app.tab {
@@ -609,7 +612,8 @@ struct RootView: View {
                     || (t == .search && isSearchRoute)
                     || (t == .profile && (app.route == .settings
                         || app.route == .report || app.route == .transfer
-                        || app.route == .footprint))
+                        || app.route == .footprint
+                        || app.route == .annual))
                     || (t == .home && (app.route == .radio
                         || app.route == .mood))
                 Button {

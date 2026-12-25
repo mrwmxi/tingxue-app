@@ -53,7 +53,7 @@ import java.time.LocalDate
  */
 
 @Composable
-private fun FeatureHeader(title: String, sub: String, onBack: () -> Unit) {
+internal fun FeatureHeader(title: String, sub: String, onBack: () -> Unit) {
     Row(
         Modifier.padding(start = 16.dp, end = 20.dp).statusBarsPadding().padding(top = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -82,7 +82,7 @@ private fun FeatureHeader(title: String, sub: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun FeatureCard(content: @Composable () -> Unit) {
+internal fun FeatureCard(content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
             .shadow(
@@ -96,7 +96,7 @@ private fun FeatureCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun FeatureSection(title: String) {
+internal fun FeatureSection(title: String) {
     Spacer(Modifier.height(24.dp))
     Text(
         title, fontSize = 12.sp, fontWeight = FontWeight.Medium,
@@ -107,7 +107,7 @@ private fun FeatureSection(title: String) {
 
 /** 横向占比条（报告页歌手/来源分布）。 */
 @Composable
-private fun StatBar(label: String, valueText: String, fraction: Float) {
+internal fun StatBar(label: String, valueText: String, fraction: Float) {
     Column(Modifier.padding(vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -144,6 +144,7 @@ fun ListeningReportScreen(
     playDays: Map<String, Int>,
     onBack: () -> Unit,
     onPlay: (List<Track>, Track) -> Unit,
+    onAnnual: () -> Unit = {},
 ) {
     // 本机曲目全集（最近+收藏去重），统计只用真实本地数据
     val union = remember(recent, collection) {
@@ -184,6 +185,30 @@ fun ListeningReportScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         FeatureHeader("听歌报告", "只统计这台手机里的数据，不上传", onBack)
         Column(Modifier.padding(horizontal = 20.dp)) {
+            // 年度报告入口（1.0.17）：账号排行 + 本机足迹 + 分享海报
+            Spacer(Modifier.height(20.dp))
+            FeatureCard {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "年度报告", fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "听歌时长、Top 歌曲与歌手、12 个月热力、年度关键词",
+                            fontSize = 12.sp, lineHeight = 17.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    PillButton("查看", filled = true, small = true, onClick = onAnnual)
+                }
+            }
             if (union.isEmpty() && totalPlays == 0) {
                 Spacer(Modifier.height(24.dp))
                 FeatureCard {
@@ -346,7 +371,7 @@ fun ListeningReportScreen(
 }
 
 @Composable
-private fun ReportStat(value: String, label: String, modifier: Modifier = Modifier) {
+internal fun ReportStat(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             value, fontSize = 20.sp, lineHeight = 25.sp,

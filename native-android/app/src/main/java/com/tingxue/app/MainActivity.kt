@@ -288,6 +288,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
     // 1.0.16：炫彩特效开关 / 报告·导入导出·心情页 / 歌曲信息弹窗
     var fx by remember { mutableStateOf(Store.fxEnabled) }
     var showReport by remember { mutableStateOf(false) }
+    var showAnnual by remember { mutableStateOf(false) } // 1.0.17 年度报告
     var showImportExport by remember { mutableStateOf(false) }
     var showMood by remember { mutableStateOf(false) }
     var infoTrack by remember { mutableStateOf<Track?>(null) }
@@ -696,10 +697,11 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
 
     BackHandler(enabled = showPlayer || collection != null || showChristmasList ||
         openPlaylist != null || artistDetail != null || albumDetail != null ||
-        showSettings || showReport || showImportExport || showMood ||
+        showSettings || showReport || showAnnual || showImportExport || showMood ||
         tab != Tab.HOME) {
         when {
             showPlayer -> showPlayer = false
+            showAnnual -> showAnnual = false
             showReport -> showReport = false
             showImportExport -> showImportExport = false
             showMood -> showMood = false
@@ -773,6 +775,17 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                     onShuffle = { playAllShuffled(it) },
                     onHeart = { onLike(it) }, onMenu = { menuTrack = it },
                 )
+                showAnnual -> AnnualReportScreen(
+                    profile = profile,
+                    recent = recentTracks,
+                    collection = collectionTracks,
+                    playCounts = Store.playCounts(),
+                    playDays = Store.playDays(),
+                    onBack = { showAnnual = false },
+                    onPlay = { list, tr -> fmMode = false; playFromList(list, tr) },
+                    onLogin = { showLogin = true },
+                    onToast = { showToast(it) },
+                )
                 showReport -> ListeningReportScreen(
                     recent = recentTracks,
                     collection = collectionTracks,
@@ -780,6 +793,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                     playDays = Store.playDays(),
                     onBack = { showReport = false },
                     onPlay = { list, tr -> fmMode = false; playFromList(list, tr) },
+                    onAnnual = { showAnnual = true },
                 )
                 showImportExport -> ImportExportScreen(
                     collection = collectionTracks,
@@ -825,6 +839,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                     onFxChange = { fx = it; Store.fxEnabled = it },
                     eqStatus = playback.eqStatus,
                     onOpenReport = { showSettings = false; showReport = true },
+                    onOpenAnnual = { showSettings = false; showAnnual = true },
                     onOpenImportExport = {
                         showSettings = false; showImportExport = true
                     },
@@ -960,6 +975,7 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                         onSnowRadio = { openSnowRadio() },
                         onMood = { showMood = true },
                         onReport = { showReport = true },
+                        onAnnual = { showAnnual = true },
                         onImportExport = { showImportExport = true },
                         onOpenPlaylist = { openPlaylistDetail(it) },
                         onGoPlaylists = { tab = Tab.PLAYLISTS },
@@ -996,7 +1012,8 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
             TabCapsule(tab = tab, onSelect = { t ->
                 tab = t
                 showSettings = false
-                showReport = false; showImportExport = false; showMood = false
+                showReport = false; showAnnual = false
+                showImportExport = false; showMood = false
                 collection = null
                 showChristmasList = false
                 artistDetail = null; albumDetail = null
@@ -3926,6 +3943,7 @@ private fun ProfileScreen(
     onSnowRadio: () -> Unit = {},
     onMood: () -> Unit = {},
     onReport: () -> Unit = {},
+    onAnnual: () -> Unit = {},
     onImportExport: () -> Unit = {},
     onOpenPlaylist: (PlaylistInfo) -> Unit,
     onGoPlaylists: () -> Unit,
@@ -4023,6 +4041,8 @@ private fun ProfileScreen(
                         SettingsDivider()
                         ProfileEntryRow("听歌报告", "常听歌手、来源与听歌足迹", onReport)
                         SettingsDivider()
+                        ProfileEntryRow("年度报告", "听歌时长、Top 歌曲歌手与分享海报", onAnnual)
+                        SettingsDivider()
                         ProfileEntryRow("歌单导入导出", "分享歌单，粘贴文本导入", onImportExport)
                         SettingsDivider()
                         ProfileEntryRow("设置", "音乐源、音质、外观与关于", onOpenSettings)
@@ -4114,6 +4134,8 @@ private fun ProfileScreen(
                         ProfileEntryRow("心情选歌", "选个心情，搜歌成单开播", onMood)
                         SettingsDivider()
                         ProfileEntryRow("听歌报告", "常听歌手、来源与听歌足迹", onReport)
+                        SettingsDivider()
+                        ProfileEntryRow("年度报告", "听歌时长、Top 歌曲歌手与分享海报", onAnnual)
                         SettingsDivider()
                         ProfileEntryRow("歌单导入导出", "分享歌单，粘贴文本导入", onImportExport)
                         SettingsDivider()
@@ -4280,6 +4302,7 @@ private fun SettingsScreen(
     onFxChange: (Boolean) -> Unit = {},
     eqStatus: String = "",
     onOpenReport: () -> Unit = {},
+    onOpenAnnual: () -> Unit = {},
     onOpenImportExport: () -> Unit = {},
     onToast: (String) -> Unit,
     onBack: () -> Unit = {},
@@ -4513,6 +4536,8 @@ private fun SettingsScreen(
             SettingsCard {
                 ProfileEntryRow("听歌报告", "常听歌手、来源分布与听歌足迹", onOpenReport)
                 SettingsDivider()
+                ProfileEntryRow("年度报告", "听歌时长、Top 歌曲歌手与分享海报", onOpenAnnual)
+                SettingsDivider()
                 ProfileEntryRow("歌单导入导出", "导出 JSON/TXT 分享，粘贴文本导入", onOpenImportExport)
             }
 
@@ -4524,7 +4549,7 @@ private fun SettingsScreen(
                         SnowflakeMark(Modifier.size(28.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("听雪 1.0.16", fontSize = 15.sp,
+                            Text("听雪 1.0.17", fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface)
                             Text("只播公开与账号有权播放的内容，不解锁 VIP",

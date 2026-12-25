@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 年度报告海报分享：仅 cache/annual 目录（生成的海报图） -->
+<paths>
+    <cache-path name="annual" path="annual/" />
+</paths>

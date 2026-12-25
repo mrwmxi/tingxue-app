@@ -2541,6 +2541,7 @@ struct ProfileView: View {
             VStack(alignment: .leading, spacing: 36) {
                 headerCard
                 entriesRow
+                AnnualReportBanner()
                 toolsRow
                 if auth.isLoggedIn {
                     playlistsSection

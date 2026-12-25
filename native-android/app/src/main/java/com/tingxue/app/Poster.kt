@@ -68,7 +68,7 @@ private data class PosterRow(
 )
 
 /** 封面异步下载（本地下载封面 File 或网络地址）；失败返回 null 走渐变兜底。 */
-private suspend fun loadCoverBitmap(context: Context, coverModel: Any): Bitmap? {
+internal suspend fun loadCoverBitmap(context: Context, coverModel: Any): Bitmap? {
     if (coverModel is String && coverModel.isBlank()) return null
     return try {
         val request = ImageRequest.Builder(context)
@@ -201,7 +201,7 @@ private fun drawCentered(
     canvas.restore()
 }
 
-private fun textLayout(
+internal fun textLayout(
     text: String, size: Float, color: Int, face: Typeface,
     width: Int, maxLines: Int,
 ): StaticLayout {
@@ -219,7 +219,7 @@ private fun textLayout(
 }
 
 /** 与 App 一致的寒蝉圆黑（子集外字形由系统字体回退）；取不到回退系统粗/常规。 */
-private fun posterTypeface(context: Context, bold: Boolean): Typeface {
+internal fun posterTypeface(context: Context, bold: Boolean): Typeface {
     val res = if (bold) R.font.chill_round_gothic_bold
         else R.font.chill_round_gothic_regular
     return try {
@@ -230,7 +230,7 @@ private fun posterTypeface(context: Context, bold: Boolean): Typeface {
 }
 
 /** 居中裁切源矩形（cover 填满目标宽高比，不拉伸）。 */
-private fun centerCropSrc(src: Bitmap, dstW: Int, dstH: Int): Rect {
+internal fun centerCropSrc(src: Bitmap, dstW: Int, dstH: Int): Rect {
     val srcRatio = src.width.toFloat() / src.height
     val dstRatio = dstW.toFloat() / dstH
     return if (srcRatio > dstRatio) {
@@ -253,7 +253,7 @@ private fun sanitizeFileName(name: String): String =
  * 免权限）；API 26–28 存应用专属外部 Pictures/听雪 + 媒体扫描
  * 广播，不新增 WRITE_EXTERNAL_STORAGE 危险权限。
  */
-private fun savePosterImage(context: Context, bitmap: Bitmap, name: String): String {
+internal fun savePosterImage(context: Context, bitmap: Bitmap, name: String): String {
     if (Build.VERSION.SDK_INT >= 29) {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)

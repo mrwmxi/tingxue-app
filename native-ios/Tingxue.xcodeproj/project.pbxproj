@@ -17,6 +17,7 @@
 		655520DED3D330E7CFAF5126 /* Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06DBF74DF108A008E9BDE84E /* Views.swift */; };
 		56A250F128247E70AD1DC165 /* NowPlayingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11D1DA02AE772F935AD4DB36 /* NowPlayingView.swift */; };
 		F16A00012C16000100F16A01 /* Features.swift in Sources */ = {isa = PBXBuildFile; fileRef = F16A00022C16000100F16A02 /* Features.swift */; };
+		A17000012C17000100A17001 /* AnnualReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17000022C17000100A17002 /* AnnualReport.swift */; };
 		99810209AD4FE3320BC122AD /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 58F02208A1E6A99468703A4E /* Assets.xcassets */; };
 		E7868C3C51E141BE4CC663F3 /* ChillRoundGothic_Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 738258FD03E7352EF45B68D2 /* ChillRoundGothic_Regular.ttf */; };
 		E28028DBF704742D627CDAC3 /* ChillRoundGothic_Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 97BF87DA9B9C44188A39C83B /* ChillRoundGothic_Medium.ttf */; };
@@ -37,6 +38,7 @@
 		06DBF74DF108A008E9BDE84E /* Views.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views.swift; sourceTree = "<group>"; };
 		11D1DA02AE772F935AD4DB36 /* NowPlayingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingView.swift; sourceTree = "<group>"; };
 		F16A00022C16000100F16A02 /* Features.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Features.swift; sourceTree = "<group>"; };
+		A17000022C17000100A17002 /* AnnualReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnualReport.swift; sourceTree = "<group>"; };
 		5DE24A0370BF41BA5A41E4BE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		58F02208A1E6A99468703A4E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		738258FD03E7352EF45B68D2 /* ChillRoundGothic_Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Fonts/ChillRoundGothic_Regular.ttf; sourceTree = "<group>"; };
@@ -78,6 +80,7 @@
 				06DBF74DF108A008E9BDE84E /* Views.swift */,
 				11D1DA02AE772F935AD4DB36 /* NowPlayingView.swift */,
 				F16A00022C16000100F16A02 /* Features.swift */,
+				A17000022C17000100A17002 /* AnnualReport.swift */,
 				58F02208A1E6A99468703A4E /* Assets.xcassets */,
 				738258FD03E7352EF45B68D2 /* ChillRoundGothic_Regular.ttf */,
 				97BF87DA9B9C44188A39C83B /* ChillRoundGothic_Medium.ttf */,
@@ -182,6 +185,7 @@
 				655520DED3D330E7CFAF5126 /* Views.swift in Sources */,
 				56A250F128247E70AD1DC165 /* NowPlayingView.swift in Sources */,
 				F16A00012C16000100F16A01 /* Features.swift in Sources */,
+				A17000012C17000100A17001 /* AnnualReport.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -234,7 +238,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 116;
+				CURRENT_PROJECT_VERSION = 117;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Tingxue/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -242,7 +246,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.16;
+				MARKETING_VERSION = 1.0.17;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tingxue.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -257,7 +261,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 116;
+				CURRENT_PROJECT_VERSION = 117;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Tingxue/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -265,7 +269,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.16;
+				MARKETING_VERSION = 1.0.17;
 				PRODUCT_BUNDLE_IDENTIFIER = com.tingxue.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

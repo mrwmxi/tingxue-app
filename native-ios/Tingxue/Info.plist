@@ -98,6 +98,9 @@
 			</dict>
 		</dict>
 	</dict>
+	<!-- 年度报告海报存相册（只添加，不读取相册） -->
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>把你生成的年度报告海报保存到相册</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

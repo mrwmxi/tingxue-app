@@ -482,6 +482,7 @@ struct ListeningReportView: View {
                 PageHeader(title: "听歌报告",
                            subtitle: "按这台设备上的最近播放、本地收藏和离线下载统计，不含网易云账号累计数据。",
                            showBack: true)
+                AnnualReportBanner()
                 if pool.isEmpty {
                     TXEmptyView(text: "还没有本地听歌数据，听几首、收藏几首再来看报告",
                                 actionTitle: "去搜歌") { app.openSearch() }
