@@ -110,10 +110,11 @@ final class AppState: ObservableObject {
         let legacySources = ["netease", "qq", "bilibili", "kugou", "kuwo", "migu"]
         let knownSources = d.stringArray(forKey: "xy-sources-known") ?? legacySources
         let newSources = SourceInfo.all.map { $0.id }.filter { !knownSources.contains($0) }
-        enabledSources = valid.isEmpty
+        let resolvedSources = valid.isEmpty
             ? SourceInfo.all.map { $0.id }
             : SourceInfo.all.map { $0.id }.filter { valid.contains($0) || newSources.contains($0) }
-        d.set(enabledSources, forKey: "xy-sources")
+        enabledSources = resolvedSources
+        d.set(resolvedSources, forKey: "xy-sources")
         d.set(SourceInfo.all.map { $0.id }, forKey: "xy-sources-known")
         bigLyricsOn = d.object(forKey: "xy-big-lyrics") as? Bool ?? false
         eqPreset = EqPreset(rawValue: d.string(forKey: "xy-eq-preset") ?? "") ?? .flat
