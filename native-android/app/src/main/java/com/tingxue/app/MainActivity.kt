@@ -4307,6 +4307,13 @@ private fun SettingsScreen(
     onToast: (String) -> Unit,
     onBack: () -> Unit = {},
 ) {
+    val context = LocalContext.current
+    // 版本号读包内 versionName（1.0.18 起），不再写死防过期
+    val appVersion = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: ""
+    }
     var stats by remember { mutableStateOf<Api.UserStats?>(null) }
     // 1.0.16：均衡器选中态 / 大字歌词（本地镜像，remember 无条件前置）
     var eqSelected by remember { mutableStateOf(Store.eqPreset) }
@@ -4549,7 +4556,7 @@ private fun SettingsScreen(
                         SnowflakeMark(Modifier.size(28.dp))
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("听雪 1.0.17", fontSize = 15.sp,
+                            Text("听雪 $appVersion".trim(), fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface)
                             Text("只播公开与账号有权播放的内容，不解锁 VIP",

@@ -934,6 +934,14 @@ fun festivalCards(now: Calendar = Calendar.getInstance()): FestivalCards {
     val christmasDiff = daysUntil(christmas)
     val m = now.get(Calendar.MONTH) + 1
     val d = now.get(Calendar.DAY_OF_MONTH)
+    // 正月初一逐年不同（农历），只列已查证年份（2027-02-06 / 2028-01-26 /
+    // 2029-02-13 / 2030-02-03，中国时区口径）；表外年份不猜、不显示春节文案
+    val springFestival = mapOf(
+        2027 to LocalDate.of(2027, 2, 6),
+        2028 to LocalDate.of(2028, 1, 26),
+        2029 to LocalDate.of(2029, 2, 13),
+        2030 to LocalDate.of(2030, 2, 3),
+    )[year]
     var todayGreeting: String? = null
     var todaySub: String? = null
     when {
@@ -952,6 +960,16 @@ fun festivalCards(now: Calendar = Calendar.getInstance()): FestivalCards {
         m == 1 && d == 1 -> {
             todayGreeting = "元旦快乐"; todaySub = "新年第一天，从一首好歌开始"
         }
+        // 春节三件（1.0.18）：除夕/正月初一/元宵，日期查证见下方表
+        springFestival != null && today == springFestival.minusDays(1) -> {
+            todayGreeting = "除夕快乐"; todaySub = "年夜饭吃好，守岁有歌陪你"
+        }
+        springFestival != null && today == springFestival -> {
+            todayGreeting = "新春快乐"; todaySub = "大年初一，听首喜庆的开个好头"
+        }
+        springFestival != null && today == springFestival.plusDays(14) -> {
+            todayGreeting = "元宵快乐"; todaySub = "汤圆配好歌，年味收个圆满尾"
+        }
     }
     val parts = mutableListOf<String>()
     if (winterDiff in 1..31) parts += "距冬至还有 $winterDiff 天"
@@ -961,6 +979,12 @@ fun festivalCards(now: Calendar = Calendar.getInstance()): FestivalCards {
     if (m == 12 && d >= 26) {
         val newYearDiff = daysUntil(LocalDate.of(year + 1, 1, 1))
         if (newYearDiff in 1..31) parts += "距新年还有 $newYearDiff 天"
+    }
+    // 春节倒计时（1.0.18）：元旦过后才接（1/2 起），31 天内显示；
+    // 12 月不加，避免与新年倒计时挤一行
+    if (springFestival != null && !(m == 12) && !(m == 1 && d == 1)) {
+        val springDiff = daysUntil(springFestival)
+        if (springDiff in 1..31) parts += "距春节还有 $springDiff 天"
     }
     return FestivalCards(
         winterDiff = winterDiff,

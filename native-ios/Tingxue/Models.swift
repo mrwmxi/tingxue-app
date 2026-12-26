@@ -176,6 +176,12 @@ private let winterSolsticeDay: [Int: Int] = [
     2024: 21, 2025: 21, 2026: 22, 2027: 22, 2028: 21, 2029: 21, 2030: 21,
 ]
 
+// 正月初一逐年不同（农历），只列已查证年份（中国时区口径）；
+// 表外年份不猜、不显示春节文案（1.0.18）
+private let springFestivalDay: [Int: (month: Int, day: Int)] = [
+    2027: (2, 6), 2028: (1, 26), 2029: (2, 13), 2030: (2, 3),
+]
+
 // 对齐 App.tsx festivalInfo + HomeView greeting（按北京时间 Asia/Shanghai 算，
 // 与设备时区无关；空间版用设备本地时间，原生版保留北京时间口径）。
 func festivalBanner(now: Date = Date()) -> Festival {
@@ -212,6 +218,25 @@ func festivalBanner(now: Date = Date()) -> Festival {
     } else if m == 1 && d == 1 {
         todayGreeting = "元旦快乐"
         todaySub = "新年第一天，从一首好歌开始"
+    } else if let spring = springFestivalDay[y],
+              let springDate = cal.date(from: DateComponents(year: y, month: spring.month, day: spring.day)) {
+        // 春节三件（1.0.18）：除夕/正月初一/元宵（初一+14 天）
+        let todayStart = cal.startOfDay(for: now)
+        func isDay(_ offset: Int) -> Bool {
+            guard let target = cal.date(byAdding: .day, value: offset, to: springDate)
+            else { return false }
+            return cal.isDate(todayStart, inSameDayAs: target)
+        }
+        if isDay(-1) {
+            todayGreeting = "除夕快乐"
+            todaySub = "年夜饭吃好，守岁有歌陪你"
+        } else if isDay(0) {
+            todayGreeting = "新春快乐"
+            todaySub = "大年初一，听首喜庆的开个好头"
+        } else if isDay(14) {
+            todayGreeting = "元宵快乐"
+            todaySub = "汤圆配好歌，年味收个圆满尾"
+        }
     }
     var parts: [String] = []
     if toSolstice > 0 && toSolstice <= 31 { parts.append("距冬至还有 \(toSolstice) 天") }
@@ -224,6 +249,14 @@ func festivalBanner(now: Date = Date()) -> Festival {
                                            to: cal.startOfDay(for: newYear)).day ?? -999
         if toNewYear > 0 && toNewYear <= 31 {
             parts.append("距新年还有 \(toNewYear) 天")
+        }
+    }
+    // 春节倒计时（1.0.18）：元旦过后才接（1/2 起），31 天内显示；
+    // 12 月不加，避免与新年倒计时挤一行
+    if m != 12 && !(m == 1 && d == 1), let spring = springFestivalDay[y] {
+        let toSpring = daysUntil(month: spring.month, day: spring.day)
+        if toSpring > 0 && toSpring <= 31 {
+            parts.append("距春节还有 \(toSpring) 天")
         }
     }
     let countdown: String? = todayGreeting != nil ? nil
