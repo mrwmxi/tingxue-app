@@ -1201,7 +1201,13 @@ struct SearchView: View {
                         history = []
                         UserDefaults.standard.removeObject(forKey: "xy-search-history")
                     }
-                    FlowChips(items: history) { q in commitSearch(q) }
+                    FlowChips(items: history, onTap: { q in commitSearch(q) },
+                              onRemove: { q in
+                                  // 1.0.19：单条删除，不用整表清空
+                                  history.removeAll { $0 == q }
+                                  UserDefaults.standard.set(
+                                      history, forKey: "xy-search-history")
+                              })
                 }
             }
             if !hot.isEmpty {
@@ -1477,23 +1483,38 @@ struct FlowChips: View {
     @Environment(\.colorScheme) var scheme
     var items: [String]
     var onTap: (String) -> Void
+    var onRemove: (String) -> Void
     var body: some View {
         let pal = TXPalette.resolve(scheme)
         // 简单流式：两行内用 LazyVGrid 近似（历史最多 12 条）
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)],
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 8)],
                   alignment: .leading, spacing: 8) {
             ForEach(items, id: \.self) { item in
-                Button { onTap(item) } label: {
-                    Text(item)
-                        .font(TXFont.font(size: 13))
-                        .foregroundColor(pal.text)
-                        .lineLimit(1)
-                        .padding(.horizontal, 14)
-                        .frame(height: 40)
-                        .background(pal.fill)
-                        .clipShape(Capsule())
+                // 1.0.19：历史词可单条删除（右侧小 ×）
+                HStack(spacing: 2) {
+                    Button { onTap(item) } label: {
+                        Text(item)
+                            .font(TXFont.font(size: 13))
+                            .foregroundColor(pal.text)
+                            .lineLimit(1)
+                            .padding(.vertical, 10)
+                    }
+                    .buttonStyle(TXPressStyle())
+                    Button { onRemove(item) } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(pal.dim)
+                            .frame(width: 24, height: 40)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(TXPressStyle())
+                    .accessibilityLabel("删除这条搜索历史")
                 }
-                .buttonStyle(TXPressStyle())
+                .padding(.leading, 14)
+                .padding(.trailing, 4)
+                .frame(height: 40)
+                .background(pal.fill)
+                .clipShape(Capsule())
             }
         }
     }

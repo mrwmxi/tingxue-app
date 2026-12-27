@@ -929,6 +929,15 @@ struct QueueView: View {
 
     private var pal: TXPalette { TXPalette.resolve(scheme) }
 
+    // 1.0.19：队列总时长（已知时长累加，有未知标「约」）
+    private var queueSubtitle: String {
+        let total = player.queue.reduce(0) { $0 + max(0, $1.duration) }
+        let dur = fmtQueueDuration(total,
+                                   approx: player.queue.contains { $0.duration <= 0 })
+        return "\(player.queue.count) 首 · \(player.mode.label)"
+            + (dur.isEmpty ? "" : " · \(dur)")
+    }
+
     var body: some View {
         NavigationView {
             ScrollView(showsIndicators: false) {
@@ -938,7 +947,7 @@ struct QueueView: View {
                             Text("播放队列")
                                 .font(TXFont.font(size: 17, weight: .bold))
                                 .foregroundColor(pal.text)
-                            Text("\(player.queue.count) 首 · \(player.mode.label)")
+                            Text(queueSubtitle)
                                 .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                         }
                         Spacer()

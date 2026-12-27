@@ -96,7 +96,8 @@ final class Player: ObservableObject {
             mode = savedMode
         }
         let savedRate = d.double(forKey: "xy-rate")
-        rate = savedRate > 0 ? savedRate : 1
+        // 1.0.19：只接受倍速档位范围 0.75–2，脏值回 1x（与安卓一致）
+        rate = (0.75...2).contains(savedRate) ? savedRate : 1
         lockLyricsOn = d.object(forKey: "xy-lock-lyrics") as? Bool ?? true
         let savedProgress = d.double(forKey: "xy-progress")
         resumeAt = savedProgress > 3 ? savedProgress : nil

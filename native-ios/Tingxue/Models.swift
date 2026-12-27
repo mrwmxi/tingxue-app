@@ -295,6 +295,20 @@ func fmtTime(_ s: Double) -> String {
     return "\(total / 60):\(String(format: "%02d", total % 60))"
 }
 
+// 队列总时长（1.0.19）：只累加已知时长，有未知时 approx=true 显示「约」
+func fmtQueueDuration(_ sec: Double, approx: Bool) -> String {
+    let total = Int(sec)
+    guard total > 0 else { return "" }
+    let h = total / 3600, m = (total % 3600) / 60, s = total % 60
+    let body: String
+    if h > 0 && m > 0 { body = "\(h) 小时 \(m) 分" }
+    else if h > 0 { body = "\(h) 小时" }
+    else if m > 0 && s > 0 { body = "\(m) 分 \(s) 秒" }
+    else if m > 0 { body = "\(m) 分" }
+    else { body = "\(s) 秒" }
+    return "总时长" + (approx ? "约 " : " ") + body
+}
+
 // 对齐 App.tsx fmtCount
 func fmtCount(_ n: Int) -> String {
     if n >= 100_000_000 { return String(format: "%.1f亿", Double(n) / 100_000_000) }
