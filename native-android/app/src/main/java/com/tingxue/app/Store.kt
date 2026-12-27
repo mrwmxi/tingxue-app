@@ -90,6 +90,13 @@ object Store {
         get() = prefs.getString("eqPreset", "flat") ?: "flat"
         set(v) = prefs.edit().putString("eqPreset", v).apply()
 
+    /** 播放倍速（1.0.19：安卓此前重启回 1x，对齐 iOS xy-rate 记忆；
+     *  只接受播放页提供的 0.75–2 档位范围，脏值回 1x）。 */
+    var playRate: Float
+        get() = prefs.getFloat("playRate", 1f).takeIf { it in 0.75f..2f } ?: 1f
+        set(v) = prefs.edit()
+            .putFloat("playRate", v.coerceIn(0.75f, 2f)).apply()
+
     /** 大字歌词模式（1.0.16，播放页歌词字号放大，默认关）。 */
     var bigLyrics: Boolean
         get() = prefs.getBoolean("bigLyrics", false)

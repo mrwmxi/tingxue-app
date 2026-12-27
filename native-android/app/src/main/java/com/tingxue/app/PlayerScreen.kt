@@ -1182,7 +1182,11 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    "${state.queue.size} 首 · ${state.mode.label}",
+                    "${state.queue.size} 首 · ${state.mode.label}" +
+                        fmtQueueDuration(
+                            state.queue.sumOf { it.durationSec.coerceAtLeast(0).toLong() },
+                            approx = state.queue.any { it.durationSec <= 0 },
+                        ).let { if (it.isEmpty()) "" else " · $it" },
                     fontSize = 12.sp, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.primary,

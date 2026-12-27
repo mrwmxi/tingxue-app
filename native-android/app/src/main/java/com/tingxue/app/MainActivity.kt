@@ -904,6 +904,10 @@ private fun TingXueApp(darkTheme: Boolean?, onThemeChange: (Boolean?) -> Unit) {
                         onClearHistory = {
                             Store.searchHistory = emptyList(); searchHistory = emptyList()
                         },
+                        onRemoveHistory = { word ->
+                            searchHistory = searchHistory.filter { it != word }
+                            Store.searchHistory = searchHistory
+                        },
                         onSearch = { doSearch(query) },
                         onHot = { doSearch(it) },
                         onAvatar = { tab = Tab.ME },
@@ -2804,6 +2808,7 @@ private fun SearchScreen(
     history: List<String>,
     suggestions: List<String>,
     onClearHistory: () -> Unit,
+    onRemoveHistory: (String) -> Unit,
     onSearch: () -> Unit,
     onHot: (String) -> Unit,
     onAvatar: () -> Unit,
@@ -2926,7 +2931,8 @@ private fun SearchScreen(
                                 .padding(6.dp))
                     }
                     Spacer(Modifier.height(10.dp))
-                    FlowChips(history) { onHot(it) }
+                    FlowChips(history, onClick = { onHot(it) },
+                        onRemove = onRemoveHistory)
                 }
                 Spacer(Modifier.height(24.dp))
                 Text("热搜", fontSize = 19.sp, fontWeight = FontWeight.Bold,
@@ -3100,22 +3106,35 @@ private fun SourceChip(label: String, selected: Boolean, onClick: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FlowChips(items: List<String>, onClick: (String) -> Unit) {
+private fun FlowChips(
+    items: List<String>,
+    onClick: (String) -> Unit,
+    onRemove: (String) -> Unit,
+) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items.forEach { s ->
-            Box(
+            // 1.0.19：历史词可单条删除（右侧小 ×），不用整表清空
+            Row(
                 Modifier.height(Tx.buttonHSmall).clip(Tx.pillShape)
                     .background(txFill())
                     .border(0.5.dp, txBorder(), Tx.pillShape)
-                    .pressClickable { onClick(s) }
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
+                    .padding(start = 16.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(s, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface)
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.pressClickable { onClick(s) }
+                        .padding(vertical = 10.dp))
+                Icon(
+                    Icons.Filled.Close, contentDescription = "删除这条搜索历史",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                        .pressClickable { onRemove(s) }
+                        .padding(2.dp),
+                )
             }
         }
     }

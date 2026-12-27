@@ -81,6 +81,7 @@ class PlaybackService : MediaSessionService() {
         Store.init(this)
         Downloads.init(this)
         mode = Store.playMode
+        rate = Store.playRate // 1.0.19：倍速跨重启记忆（对齐 iOS）
 
         exo = ExoPlayer.Builder(this)
             .setAudioAttributes(
@@ -118,7 +119,7 @@ class PlaybackService : MediaSessionService() {
                 .apply { setSmallIcon(R.drawable.ic_stat_snow) }
         )
 
-        PlaybackState.update { it.copy(mode = mode) }
+        PlaybackState.update { it.copy(mode = mode, rate = rate) }
         startTicker()
     }
 
@@ -372,7 +373,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun setRate(r: Float) {
-        rate = r; exo.playbackParameters = PlaybackParameters(r); publish()
+        rate = r.coerceIn(0.75f, 2f)
+        Store.playRate = rate
+        exo.playbackParameters = PlaybackParameters(rate); publish()
     }
 
     private fun setSleep(mins: Int) {

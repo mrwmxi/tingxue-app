@@ -126,6 +126,20 @@ fun fmtTime(sec: Long): String {
     return "%d:%02d".format(sec / 60, sec % 60)
 }
 
+/** 队列总时长（1.0.19）：只累加已知时长，有未知时 approx=true 显示「约」。 */
+fun fmtQueueDuration(sec: Long, approx: Boolean): String {
+    if (sec <= 0) return ""
+    val h = sec / 3600; val m = (sec % 3600) / 60; val s = sec % 60
+    val body = when {
+        h > 0 && m > 0 -> "$h 小时 $m 分"
+        h > 0 -> "$h 小时"
+        m > 0 && s > 0 -> "$m 分 $s 秒"
+        m > 0 -> "$m 分"
+        else -> "$s 秒"
+    }
+    return "总时长" + (if (approx) "约 " else " ") + body
+}
+
 fun fmtSize(bytes: Long): String = when {
     bytes >= 1024L * 1024 -> "%.1f MB".format(bytes / 1024.0 / 1024.0)
     bytes >= 1024 -> "%.0f KB".format(bytes / 1024.0)
