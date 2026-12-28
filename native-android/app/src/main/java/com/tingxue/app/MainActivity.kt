@@ -3387,6 +3387,13 @@ private fun PlaylistDetailScreen(
                     Text(
                         listOfNotNull(
                             "${if (total > 0) total else playlist.trackCount} 首",
+                            // 歌单总时长（1.0.20）：已加载曲目累加，
+                            // 未加载完/有时长未知标「约」，不冒充全量
+                            fmtQueueDuration(
+                                tracks.sumOf { it.durationSec.coerceAtLeast(0).toLong() },
+                                approx = tracks.any { it.durationSec <= 0 } ||
+                                    (total > 0 && tracks.size < total),
+                            ).takeIf { it.isNotEmpty() },
                             playlist.playCount.takeIf { it > 0 }?.let { "${fmtCount(it)} 播放" },
                             playlist.creator.takeIf { it.isNotEmpty() },
                         ).joinToString(" · "),

@@ -1833,6 +1833,12 @@ struct PlaylistDetailView: View {
         var parts: [String] = []
         if !info.creator.isEmpty { parts.append(info.creator) }
         parts.append("共 \(max(total, info.trackCount)) 首")
+        // 歌单总时长（1.0.20）：已加载曲目累加，未加载完/有时长未知标「约」
+        let dur = fmtQueueDuration(
+            tracks.reduce(0) { $0 + max(0, $1.duration) },
+            approx: tracks.contains { $0.duration <= 0 }
+                || (total > 0 && tracks.count < total))
+        if !dur.isEmpty { parts.append(dur) }
         if info.playCount > 0 { parts.append("\(fmtCount(info.playCount))播放") }
         return parts.joined(separator: " · ")
     }

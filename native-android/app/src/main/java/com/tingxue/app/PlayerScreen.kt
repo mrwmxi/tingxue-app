@@ -859,6 +859,16 @@ private fun PlayerMoreSheet(
 ) {
     // 均衡器选中态本地镜像（服务状态回来前先亮起；remember 无条件前置）
     var eqSelected by remember { mutableStateOf(Store.eqPreset) }
+    // 睡眠定时剩余（1.0.20）：每秒刷新，remember/effect 无条件前置
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(state.sleepEndMs) {
+        nowMs = System.currentTimeMillis()
+        while (state.sleepEndMs > System.currentTimeMillis()) {
+            delay(1000)
+            nowMs = System.currentTimeMillis()
+        }
+        nowMs = System.currentTimeMillis()
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = Tx.radiusLarge, topEnd = Tx.radiusLarge),
@@ -900,8 +910,25 @@ private fun PlayerMoreSheet(
                 }
             }
             Spacer(Modifier.height(22.dp))
-            Text("睡眠定时", fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("睡眠定时", fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface)
+                val sleepRemainSec = (state.sleepEndMs - nowMs + 999) / 1000
+                val sleepStatus = when {
+                    state.sleepAfterTrack -> "播完这首就停"
+                    sleepRemainSec > 0 ->
+                        "还剩 ${sleepRemainSec / 60}:${"%02d".format(sleepRemainSec % 60)}"
+                    else -> ""
+                }
+                if (sleepStatus.isNotEmpty()) {
+                    Spacer(Modifier.width(10.dp))
+                    Text(sleepStatus, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clip(Tx.pillShape)
+                            .background(txAccentSoft())
+                            .padding(horizontal = 10.dp, vertical = 4.dp))
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -914,7 +941,7 @@ private fun PlayerMoreSheet(
                     val selected = when (mins) {
                         0 -> state.sleepEndMs == 0L && !state.sleepAfterTrack
                         -1 -> state.sleepAfterTrack
-                        else -> state.sleepEndMs > System.currentTimeMillis()
+                        else -> false
                     }
                     Box(
                         Modifier.height(Tx.buttonHSmall).clip(Tx.pillShape)
@@ -1168,6 +1195,12 @@ private fun LyricsView(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
+    // 打开队列直接定位当前歌（1.0.20）：大队列不用从头翻；
+    // remember 无条件前置，初始下标钳制在队列范围内
+    val queueListState = rememberLazyListState(
+        initialFirstVisibleItemIndex =
+            state.index.coerceIn(0, (state.queue.size - 1).coerceAtLeast(0)),
+    )
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = Tx.radiusLarge, topEnd = Tx.radiusLarge),
@@ -1210,7 +1243,10 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                     modifier = Modifier.padding(20.dp),
                 )
             }
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
+            LazyColumn(
+                state = queueListState,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
+            ) {
                 itemsIndexed(state.queue, key = { i, t -> "$i:${t.key}" }) { i, track ->
                     Row(
                         Modifier.fillMaxWidth()

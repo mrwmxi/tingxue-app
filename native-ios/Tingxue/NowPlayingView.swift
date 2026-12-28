@@ -632,6 +632,12 @@ struct NowPlayingView: View {
             .buttonStyle(TXPressStyle())
             .accessibilityLabel("播放速度 \(rateText)，点击切换")
             Menu {
+                // 睡眠定时剩余（1.0.20）：菜单顶部如实显示当前状态
+                if player.sleepAfterTrack {
+                    Button("播完这首就停") {}.disabled(true)
+                } else if player.sleepEnd != nil {
+                    Button("还剩 \(sleepLabel)") {}.disabled(true)
+                }
                 Button("关闭") { player.setSleep(minutes: 0) }
                 Button("15 分钟后停") { player.setSleep(minutes: 15) }
                 Button("30 分钟后停") { player.setSleep(minutes: 30) }
@@ -926,6 +932,7 @@ struct QueueView: View {
     @Environment(\.colorScheme) var scheme
     @Environment(\.dismiss) var dismiss
     @State private var showCount = 100
+    @State private var didLocateCurrent = false
 
     private var pal: TXPalette { TXPalette.resolve(scheme) }
 
@@ -940,6 +947,7 @@ struct QueueView: View {
 
     var body: some View {
         NavigationView {
+            ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline) {
@@ -973,7 +981,7 @@ struct QueueView: View {
                     } else {
                         ForEach(Array(player.queue.prefix(showCount).enumerated()),
                                 id: \.offset) { i, track in
-                            queueRow(i, track)
+                            queueRow(i, track).id(i)
                         }
                         if player.queue.count > showCount {
                             Button { showCount += 100 } label: {
@@ -998,6 +1006,17 @@ struct QueueView: View {
                     Button("完成") { dismiss() }
                         .foregroundColor(pal.accent)
                 }
+            }
+            .onAppear {
+                // 打开队列直接定位当前歌（1.0.20）：先扩到包含当前下标再滚过去
+                guard !didLocateCurrent, player.queue.indices.contains(player.index)
+                else { return }
+                didLocateCurrent = true
+                if showCount <= player.index { showCount = player.index + 20 }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    proxy.scrollTo(player.index, anchor: .center)
+                }
+            }
             }
         }
         .navigationViewStyle(.stack)
