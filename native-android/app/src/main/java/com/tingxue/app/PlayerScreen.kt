@@ -1229,6 +1229,15 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
                 Spacer(Modifier.weight(1f))
+                // 有重复才露出去重（1.0.21），没重复不占位
+                if (state.queue.size != state.queue.distinctBy { it.key }.size) {
+                    Text(
+                        "去重", color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.pressClickable {
+                            PlayerController.dedupeQueue()
+                        }.padding(8.dp),
+                    )
+                }
                 Text(
                     "清空", color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.pressClickable {

@@ -320,6 +320,27 @@ class PlaybackService : MediaSessionService() {
         publish()
     }
 
+    /** 队列去重（1.0.21）：同 key 只留一首；当前正在播的那首必留，
+     *  其余重复项（含排在当前之前的同曲）移除，播放不中断。 */
+    private fun dedupeQueue() {
+        if (queue.size < 2) return
+        val currentKey = queue.getOrNull(index)?.key
+        val seen = mutableSetOf<String>()
+        val kept = mutableListOf<Track>()
+        var newIndex = -1
+        queue.forEachIndexed { i, t ->
+            val isCurrent = i == index
+            if (isCurrent || (t.key != currentKey && seen.add(t.key))) {
+                if (isCurrent) newIndex = kept.size
+                kept += t
+            }
+        }
+        if (kept.size == queue.size) return
+        queue = kept
+        index = if (newIndex >= 0) newIndex else index.coerceIn(0, queue.lastIndex)
+        publish()
+    }
+
     private fun addNext(track: Track) {
         val list = queue.toMutableList()
         val at = if (index in list.indices) index + 1 else list.size
@@ -685,6 +706,7 @@ class PlaybackService : MediaSessionService() {
                 .add(SessionCommand(Commands.ADD_NEXT, Bundle.EMPTY))
                 .add(SessionCommand(Commands.SET_MODE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.CLEAR_QUEUE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.DEDUPE_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.ADD_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.APPEND_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.SET_SLEEP, Bundle.EMPTY))
@@ -778,6 +800,7 @@ class PlaybackService : MediaSessionService() {
                     resetLockLyrics()
                     exo.stop(); exo.clearMediaItems(); publish()
                 }
+                Commands.DEDUPE_QUEUE -> dedupeQueue()
                 Commands.ADD_QUEUE -> args.getString("track")?.let {
                     addToQueue(Track.fromJson(JSONObject(it)))
                 }
