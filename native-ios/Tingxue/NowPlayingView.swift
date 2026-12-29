@@ -959,6 +959,21 @@ struct QueueView: View {
                                 .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                         }
                         Spacer()
+                        // 有重复才露出去重（1.0.21）
+                        if Set(player.queue.map { $0.id }).count != player.queue.count {
+                            Button {
+                                let removed = player.dedupeQueue()
+                                if removed > 0 { app.toast("已移除 \(removed) 首重复") }
+                            } label: {
+                                Text("去重")
+                                    .font(TXFont.font(size: 14, weight: .medium))
+                                    .foregroundColor(pal.accent)
+                                    .frame(height: 40)
+                                    .padding(.horizontal, 12)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(TXPressStyle())
+                        }
                         if !player.queue.isEmpty {
                             Button {
                                 player.clearQueue()

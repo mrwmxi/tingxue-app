@@ -502,6 +502,29 @@ final class Player: ObservableObject {
         persistQueue()
     }
 
+    /// 队列去重（1.0.21）：同 id 只留一首；当前正在播的那首必留，
+    /// 其余重复项移除，播放不中断。返回移除首数。
+    @discardableResult
+    func dedupeQueue() -> Int {
+        guard queue.count >= 2 else { return 0 }
+        let currentId = (index >= 0 && index < queue.count) ? queue[index].id : nil
+        var seen = Set<String>()
+        var kept: [Track] = []
+        var newIndex = -1
+        for (i, t) in queue.enumerated() {
+            if i == index || (t.id != currentId && seen.insert(t.id).inserted) {
+                if i == index { newIndex = kept.count }
+                kept.append(t)
+            }
+        }
+        let removed = queue.count - kept.count
+        guard removed > 0 else { return 0 }
+        queue = kept
+        index = newIndex >= 0 ? newIndex : min(max(index, 0), queue.count - 1)
+        persistQueue()
+        return removed
+    }
+
     func clearQueue() {
         queue = []
         index = -1

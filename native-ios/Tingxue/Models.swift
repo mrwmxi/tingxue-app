@@ -309,6 +309,15 @@ func fmtQueueDuration(_ sec: Double, approx: Bool) -> String {
     return "总时长" + (approx ? "约 " : " ") + body
 }
 
+// 文件大小（1.0.21，对齐安卓 fmtSize 口径）
+func fmtSize(_ bytes: Int64) -> String {
+    if bytes >= 1024 * 1024 {
+        return String(format: "%.1f MB", Double(bytes) / 1024 / 1024)
+    }
+    if bytes >= 1024 { return String(format: "%.0f KB", Double(bytes) / 1024) }
+    return "\(bytes) B"
+}
+
 // 对齐 App.tsx fmtCount
 func fmtCount(_ n: Int) -> String {
     if n >= 100_000_000 { return String(format: "%.1f亿", Double(n) / 100_000_000) }

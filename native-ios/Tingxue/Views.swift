@@ -3141,6 +3141,23 @@ struct CollectionView: View {
     }
 }
 
+// 下载/本地注脚（1.0.21）：首数 · 大小 · 总时长，未知时长标「约」
+private func downloadsNote(_ downloads: DownloadStore) -> String {
+    guard !downloads.items.isEmpty else { return "0 首" }
+    let dur = fmtQueueDuration(
+        downloads.items.reduce(0) { $0 + max(0, $1.track.duration) },
+        approx: downloads.items.contains { $0.track.duration <= 0 })
+    return "\(downloads.items.count) 首 · \(fmtSize(downloads.totalSize))"
+        + (dur.isEmpty ? "" : " · \(dur)")
+}
+
+private func tracksNote(_ tracks: [Track]) -> String {
+    let dur = fmtQueueDuration(
+        tracks.reduce(0) { $0 + max(0, $1.duration) },
+        approx: tracks.contains { $0.duration <= 0 })
+    return "\(tracks.count) 首" + (dur.isEmpty ? "" : " · \(dur)")
+}
+
 // 收藏 tab（移动端「收藏」；原生额外保留离线下载入口）
 struct FavoritesView: View {
     @EnvironmentObject var app: AppState
@@ -3175,7 +3192,7 @@ struct FavoritesView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    SectionHead(title: "离线下载", note: "\(downloads.items.count) 首",
+                    SectionHead(title: "离线下载", note: downloadsNote(downloads),
                                 actionLabel: "本地音乐") {
                         app.go(.local)
                     }
@@ -3232,13 +3249,13 @@ struct LocalView: View {
 
                 if !downloads.localTracks.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
-                        SectionHead(title: "本机文件", note: "\(downloads.localTracks.count) 首")
+                        SectionHead(title: "本机文件", note: tracksNote(downloads.localTracks))
                         TrackList(tracks: downloads.localTracks)
                     }
                     .padding(.top, 36)
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    SectionHead(title: "离线下载", note: "\(downloads.items.count) 首")
+                    SectionHead(title: "离线下载", note: downloadsNote(downloads))
                     if downloads.items.isEmpty {
                         TXEmptyView(text: "还没有下载的歌，歌曲菜单里可以下载到本机")
                     } else {
