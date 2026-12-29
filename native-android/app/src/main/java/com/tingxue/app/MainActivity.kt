@@ -3779,7 +3779,11 @@ private fun DownloadsScreen(
                     Spacer(Modifier.width(10.dp))
                     Text(
                         if (entries.isEmpty()) "没网也能听"
-                        else "${entries.size} 首 · ${fmtSize(entries.sumOf { it.sizeBytes })}",
+                        else "${entries.size} 首 · ${fmtSize(entries.sumOf { it.sizeBytes })}" +
+                            fmtQueueDuration(
+                                entries.sumOf { it.track.durationSec.coerceAtLeast(0).toLong() },
+                                approx = entries.any { it.track.durationSec <= 0 },
+                            ).let { if (it.isEmpty()) "" else " · $it" },
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -3833,7 +3837,20 @@ private fun DownloadsScreen(
         run {
             Column(Modifier.padding(horizontal = 20.dp)) {
                 Spacer(Modifier.height(26.dp))
-                Text("本地音乐", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("本地音乐", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    if (localTracks.isNotEmpty()) {
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "${localTracks.size} 首" + fmtQueueDuration(
+                                localTracks.sumOf { it.durationSec.coerceAtLeast(0).toLong() },
+                                approx = localTracks.any { it.durationSec <= 0 },
+                            ).let { if (it.isEmpty()) "" else " · $it" },
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PillButton("导入文件", Icons.Filled.FolderOpen, filled = false) {

@@ -47,6 +47,7 @@ object Commands {
     const val ADD_NEXT = "com.tingxue.ADD_NEXT"
     const val SET_MODE = "com.tingxue.SET_MODE"
     const val CLEAR_QUEUE = "com.tingxue.CLEAR_QUEUE"
+    const val DEDUPE_QUEUE = "com.tingxue.DEDUPE_QUEUE"
     const val ADD_QUEUE = "com.tingxue.ADD_QUEUE"
     const val MOVE = "com.tingxue.MOVE"
     const val SET_RATE = "com.tingxue.SET_RATE"
@@ -134,6 +135,7 @@ object PlayerController {
     })
     fun setMode(mode: PlayMode) = send(Commands.SET_MODE, Bundle().apply { putString("mode", mode.name) })
     fun clearQueue() = send(Commands.CLEAR_QUEUE)
+    fun dedupeQueue() = send(Commands.DEDUPE_QUEUE)
     fun addToQueue(track: Track) = send(Commands.ADD_QUEUE, Bundle().apply {
         putString("track", track.toJson().toString())
     })
