@@ -959,6 +959,20 @@ struct QueueView: View {
                                 .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                         }
                         Spacer()
+                        if player.queue.count > 1 {
+                            Button {
+                                player.reverseQueue()
+                                app.toast("队列已倒序")
+                            } label: {
+                                Text("倒序")
+                                    .font(TXFont.font(size: 14, weight: .medium))
+                                    .foregroundColor(pal.accent)
+                                    .frame(height: 40)
+                                    .padding(.horizontal, 12)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(TXPressStyle())
+                        }
                         // 有重复才露出去重（1.0.21）
                         if Set(player.queue.map { $0.id }).count != player.queue.count {
                             Button {

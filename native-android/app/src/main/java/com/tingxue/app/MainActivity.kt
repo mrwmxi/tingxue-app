@@ -2580,7 +2580,16 @@ private fun CollectionScreen(
                         fontWeight = FontWeight(750),
                         color = MaterialTheme.colorScheme.onSurface)
                     if (state.subtitle.isNotEmpty()) {
-                        Text(state.subtitle, fontSize = 13.sp, lineHeight = 18.sp,
+                        // 最近播放副标题带首数与总时长（1.0.22），随账号数据回来刷新
+                        val sub = if (state.kind == "recent" && state.tracks.isNotEmpty()) {
+                            val dur = fmtQueueDuration(
+                                state.tracks.sumOf { it.durationSec.coerceAtLeast(0).toLong() },
+                                approx = state.tracks.any { it.durationSec <= 0 },
+                            )
+                            state.subtitle + " · ${state.tracks.size} 首" +
+                                if (dur.isEmpty()) "" else " · $dur"
+                        } else state.subtitle
+                        Text(sub, fontSize = 13.sp, lineHeight = 18.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (state.kind == "record") {

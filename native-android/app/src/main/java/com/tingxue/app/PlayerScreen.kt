@@ -924,7 +924,7 @@ private fun PlayerMoreSheet(
                     Spacer(Modifier.width(10.dp))
                     Text(sleepStatus, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clip(Tx.pillShape)
+                        modifier = Modifier.weight(1f, fill = false).clip(Tx.pillShape)
                             .background(txAccentSoft())
                             .padding(horizontal = 10.dp, vertical = 4.dp))
                 }
@@ -1228,7 +1228,15 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                         .background(txAccentSoft())
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.width(4.dp))
+                if (state.queue.size > 1) {
+                    Text(
+                        "倒序", color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.pressClickable {
+                            PlayerController.reverseQueue()
+                        }.padding(8.dp),
+                    )
+                }
                 // 有重复才露出去重（1.0.21），没重复不占位
                 if (state.queue.size != state.queue.distinctBy { it.key }.size) {
                     Text(

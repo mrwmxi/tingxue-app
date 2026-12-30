@@ -597,7 +597,7 @@ struct HomeView: View {
                         SectionHead(title: "最近听过", actionLabel: "最近播放") {
                             app.go(.recent)
                         }
-                        TrackList(tracks: Array(app.recent.prefix(4)))
+                        TrackList(tracks: Array(app.recent.prefix(5)))  // 与安卓首页一致 5 首（1.0.22）
                     }
                 }
                 VStack(alignment: .leading, spacing: 0) {
@@ -2481,6 +2481,16 @@ struct RecentView: View {
     @State private var accountTracks: [Track] = []
     @State private var loading = false
 
+    // 副标题带首数与总时长（1.0.22），随账号数据回来刷新
+    private var recentSubtitle: String {
+        let base = auth.isLoggedIn ? "账号里最近听过的歌，和网易云同步"
+                                   : "在这台设备上最近听过的歌（登录后和账号同步）"
+        guard !tracks.isEmpty else { return base }
+        let total = tracks.reduce(0) { $0 + max(0, $1.duration) }
+        let dur = fmtQueueDuration(total, approx: tracks.contains { $0.duration <= 0 })
+        return base + " · \(tracks.count) 首" + (dur.isEmpty ? "" : " · \(dur)")
+    }
+
     // 账号最近为空时回退本机最近（照空间版 RecentView）
     private var tracks: [Track] {
         auth.isLoggedIn && !accountTracks.isEmpty ? accountTracks : app.recent
@@ -2489,9 +2499,7 @@ struct RecentView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
-                ListHeaderView(title: "最近播放",
-                               subtitle: auth.isLoggedIn ? "账号里最近听过的歌，和网易云同步"
-                                                         : "在这台设备上最近听过的歌（登录后和账号同步）")
+                ListHeaderView(title: "最近播放", subtitle: recentSubtitle)
                 PlayButtons(onPlayAll: { player.playQueue(tracks, start: 0) },
                             onShuffle: { player.playQueue(tracks, start: 0, shuffle: true) },
                             disabled: tracks.isEmpty)

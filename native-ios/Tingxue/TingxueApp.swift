@@ -301,7 +301,7 @@ final class AppState: ObservableObject {
         }
         if track.isLocal { return }
         recent = [track] + recent.filter { $0.id != track.id }
-        recent = Array(recent.prefix(30))
+        recent = Array(recent.prefix(50))  // 与安卓一致上限 50（1.0.22，此前 30）
         if let raw = try? JSONEncoder().encode(recent) {
             UserDefaults.standard.set(raw, forKey: "xy-recent")
         }

@@ -525,6 +525,16 @@ final class Player: ObservableObject {
         return removed
     }
 
+    /// 队列倒序（1.0.22）：整队反转，当前正在播的那首位置同步换算，播放不中断
+    func reverseQueue() {
+        guard queue.count >= 2 else { return }
+        queue.reverse()
+        if index >= 0 && index < queue.count {
+            index = queue.count - 1 - index
+        }
+        persistQueue()
+    }
+
     func clearQueue() {
         queue = []
         index = -1

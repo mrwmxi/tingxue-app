@@ -341,6 +341,14 @@ class PlaybackService : MediaSessionService() {
         publish()
     }
 
+    // 队列倒序（1.0.22）：整队反转，当前正在播的那首位置同步换算，播放不中断
+    private fun reverseQueue() {
+        if (queue.size < 2) return
+        queue = queue.reversed()
+        if (index in queue.indices) index = queue.lastIndex - index
+        publish()
+    }
+
     private fun addNext(track: Track) {
         val list = queue.toMutableList()
         val at = if (index in list.indices) index + 1 else list.size
@@ -707,6 +715,7 @@ class PlaybackService : MediaSessionService() {
                 .add(SessionCommand(Commands.SET_MODE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.CLEAR_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.DEDUPE_QUEUE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.REVERSE_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.ADD_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.APPEND_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.SET_SLEEP, Bundle.EMPTY))
@@ -801,6 +810,7 @@ class PlaybackService : MediaSessionService() {
                     exo.stop(); exo.clearMediaItems(); publish()
                 }
                 Commands.DEDUPE_QUEUE -> dedupeQueue()
+                Commands.REVERSE_QUEUE -> reverseQueue()
                 Commands.ADD_QUEUE -> args.getString("track")?.let {
                     addToQueue(Track.fromJson(JSONObject(it)))
                 }
