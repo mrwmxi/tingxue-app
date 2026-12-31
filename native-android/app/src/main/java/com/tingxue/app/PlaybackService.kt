@@ -349,6 +349,28 @@ class PlaybackService : MediaSessionService() {
         publish()
     }
 
+    // 队列打乱（1.0.23）：当前正在播的那首留在原位，其余打乱，播放不中断
+    private fun shuffleQueue() {
+        if (queue.size < 3) return
+        if (index in queue.indices) {
+            val current = queue[index]
+            val others = queue.filterIndexed { i, _ -> i != index }.shuffled().toMutableList()
+            others.add(index, current)
+            queue = others
+        } else {
+            queue = queue.shuffled()
+        }
+        publish()
+    }
+
+    // 清已播（1.0.23）：移除当前歌之前的曲目，当前歌变队首，播放不中断
+    private fun clearPlayed() {
+        if (index <= 0 || index !in queue.indices) return
+        queue = queue.drop(index)
+        index = 0
+        publish()
+    }
+
     private fun addNext(track: Track) {
         val list = queue.toMutableList()
         val at = if (index in list.indices) index + 1 else list.size
@@ -716,6 +738,8 @@ class PlaybackService : MediaSessionService() {
                 .add(SessionCommand(Commands.CLEAR_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.DEDUPE_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.REVERSE_QUEUE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.SHUFFLE_QUEUE, Bundle.EMPTY))
+                .add(SessionCommand(Commands.CLEAR_PLAYED, Bundle.EMPTY))
                 .add(SessionCommand(Commands.ADD_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.APPEND_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(Commands.SET_SLEEP, Bundle.EMPTY))
@@ -811,6 +835,8 @@ class PlaybackService : MediaSessionService() {
                 }
                 Commands.DEDUPE_QUEUE -> dedupeQueue()
                 Commands.REVERSE_QUEUE -> reverseQueue()
+                Commands.SHUFFLE_QUEUE -> shuffleQueue()
+                Commands.CLEAR_PLAYED -> clearPlayed()
                 Commands.ADD_QUEUE -> args.getString("track")?.let {
                     addToQueue(Track.fromJson(JSONObject(it)))
                 }

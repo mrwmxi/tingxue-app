@@ -535,6 +535,33 @@ final class Player: ObservableObject {
         persistQueue()
     }
 
+    /// 队列打乱（1.0.23）：当前正在播的那首留在原位，其余打乱，播放不中断
+    func shuffleQueue() {
+        guard queue.count >= 3 else { return }
+        if index >= 0 && index < queue.count {
+            let current = queue[index]
+            var others = queue.enumerated().filter { $0.offset != index }.map { $0.element }
+            others.shuffle()
+            others.insert(current, at: index)
+            queue = others
+        } else {
+            queue.shuffle()
+        }
+        persistQueue()
+    }
+
+    /// 清已播（1.0.23）：移除当前歌之前的曲目，当前歌变队首，播放不中断。
+    /// 返回移除首数。
+    @discardableResult
+    func clearPlayed() -> Int {
+        guard index > 0, index < queue.count else { return 0 }
+        let removed = index
+        queue = Array(queue.dropFirst(index))
+        index = 0
+        persistQueue()
+        return removed
+    }
+
     func clearQueue() {
         queue = []
         index = -1

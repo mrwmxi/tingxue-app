@@ -945,6 +945,18 @@ struct QueueView: View {
             + (dur.isEmpty ? "" : " · \(dur)")
     }
 
+    private func queueAction(_ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(TXFont.font(size: 14, weight: .medium))
+                .foregroundColor(pal.accent)
+                .frame(height: 36)
+                .padding(.horizontal, 10)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(TXPressStyle())
+    }
+
     var body: some View {
         NavigationView {
             ScrollViewReader { proxy in
@@ -959,35 +971,6 @@ struct QueueView: View {
                                 .font(TXFont.font(size: 13)).foregroundColor(pal.dim)
                         }
                         Spacer()
-                        if player.queue.count > 1 {
-                            Button {
-                                player.reverseQueue()
-                                app.toast("队列已倒序")
-                            } label: {
-                                Text("倒序")
-                                    .font(TXFont.font(size: 14, weight: .medium))
-                                    .foregroundColor(pal.accent)
-                                    .frame(height: 40)
-                                    .padding(.horizontal, 12)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(TXPressStyle())
-                        }
-                        // 有重复才露出去重（1.0.21）
-                        if Set(player.queue.map { $0.id }).count != player.queue.count {
-                            Button {
-                                let removed = player.dedupeQueue()
-                                if removed > 0 { app.toast("已移除 \(removed) 首重复") }
-                            } label: {
-                                Text("去重")
-                                    .font(TXFont.font(size: 14, weight: .medium))
-                                    .foregroundColor(pal.accent)
-                                    .frame(height: 40)
-                                    .padding(.horizontal, 12)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(TXPressStyle())
-                        }
                         if !player.queue.isEmpty {
                             Button {
                                 player.clearQueue()
@@ -1004,6 +987,40 @@ struct QueueView: View {
                         }
                     }
                     .padding(.bottom, 8)
+
+                    // 队列整理操作单独一行右对齐（1.0.23）：倒序/打乱/去重/清已播，
+                    // 不再和标题挤同一行
+                    if player.queue.count > 1 {
+                        HStack(spacing: 0) {
+                            Spacer()
+                            queueAction("倒序") {
+                                player.reverseQueue()
+                                app.toast("队列已倒序")
+                            }
+                            // 打乱至少 3 首才有意义（当前歌原位，其余打乱）
+                            if player.queue.count > 2 {
+                                queueAction("打乱") {
+                                    player.shuffleQueue()
+                                    app.toast("队列已打乱，当前歌没动")
+                                }
+                            }
+                            // 有重复才露出去重（1.0.21）
+                            if Set(player.queue.map { $0.id }).count != player.queue.count {
+                                queueAction("去重") {
+                                    let removed = player.dedupeQueue()
+                                    if removed > 0 { app.toast("已移除 \(removed) 首重复") }
+                                }
+                            }
+                            // 当前歌之前有已播曲目才露出清已播（1.0.23）
+                            if player.index > 0 {
+                                queueAction("清已播") {
+                                    let removed = player.clearPlayed()
+                                    if removed > 0 { app.toast("已清掉 \(removed) 首已播") }
+                                }
+                            }
+                        }
+                        .padding(.bottom, 4)
+                    }
 
                     if player.queue.isEmpty {
                         TXEmptyView(text: "队列是空的，点任意一首歌开始")

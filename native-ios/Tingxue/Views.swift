@@ -3110,6 +3110,17 @@ struct ChristmasView: View {
     }
 }
 
+// 收藏副标题（1.0.23）：本地收藏首数 + 总时长，未知时长标「约」
+private func collectionSubtitle(_ app: AppState, loggedIn: Bool) -> String {
+    let dur = fmtQueueDuration(
+        app.collection.reduce(0) { $0 + max(0, $1.duration) },
+        approx: app.collection.contains { $0.duration <= 0 })
+    let note = "\(app.collection.count) 首" + (dur.isEmpty ? "" : " · \(dur)")
+    return loggedIn
+        ? "\(note) · 存在这台设备里，不依赖登录"
+        : "登录后同步歌单、红心和每日推荐\n本地收藏 \(note) 也在这里"
+}
+
 // MARK: - 收藏页（空间版收藏页主内容；标题随登录态/昵称走）
 
 struct CollectionView: View {
@@ -3122,9 +3133,7 @@ struct CollectionView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
                 ListHeaderView(title: app.collectionPageTitle,
-                               subtitle: auth.isLoggedIn
-                                   ? "\(app.collection.count) 首 · 存在这台设备里，不依赖登录"
-                                   : "登录后同步歌单、红心和每日推荐\n本地收藏的 \(app.collection.count) 首也在这里")
+                               subtitle: collectionSubtitle(app, loggedIn: auth.isLoggedIn))
                 if !auth.isLoggedIn {
                     PillButton(title: "去扫码登录", primary: true) {
                         app.openSettings()
@@ -3180,9 +3189,7 @@ struct FavoritesView: View {
             VStack(alignment: .leading, spacing: 36) {
                 VStack(alignment: .leading, spacing: 0) {
                     PageHeader(title: app.collectionPageTitle,
-                               subtitle: auth.isLoggedIn
-                                   ? "\(app.collection.count) 首 · 存在这台设备里，不依赖登录"
-                                   : "登录后同步歌单、红心和每日推荐\n本地收藏的 \(app.collection.count) 首也在这里")
+                               subtitle: collectionSubtitle(app, loggedIn: auth.isLoggedIn))
                     if !auth.isLoggedIn {
                         PillButton(title: "去扫码登录", primary: true) {
                             app.openSettings()

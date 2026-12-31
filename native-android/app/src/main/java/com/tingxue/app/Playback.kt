@@ -49,6 +49,8 @@ object Commands {
     const val CLEAR_QUEUE = "com.tingxue.CLEAR_QUEUE"
     const val DEDUPE_QUEUE = "com.tingxue.DEDUPE_QUEUE"
     const val REVERSE_QUEUE = "com.tingxue.REVERSE_QUEUE"
+    const val SHUFFLE_QUEUE = "com.tingxue.SHUFFLE_QUEUE"
+    const val CLEAR_PLAYED = "com.tingxue.CLEAR_PLAYED"
     const val ADD_QUEUE = "com.tingxue.ADD_QUEUE"
     const val MOVE = "com.tingxue.MOVE"
     const val SET_RATE = "com.tingxue.SET_RATE"
@@ -138,6 +140,8 @@ object PlayerController {
     fun clearQueue() = send(Commands.CLEAR_QUEUE)
     fun dedupeQueue() = send(Commands.DEDUPE_QUEUE)
     fun reverseQueue() = send(Commands.REVERSE_QUEUE)
+    fun shuffleQueue() = send(Commands.SHUFFLE_QUEUE)
+    fun clearPlayed() = send(Commands.CLEAR_PLAYED)
     fun addToQueue(track: Track) = send(Commands.ADD_QUEUE, Bundle().apply {
         putString("track", track.toJson().toString())
     })

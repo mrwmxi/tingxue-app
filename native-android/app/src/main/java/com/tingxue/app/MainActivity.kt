@@ -3666,9 +3666,16 @@ private fun FavoritesScreen(
             collectionTitle(profile),
             // 显式两行自然断行（1.0.10）：此前一整句在雪花标前硬折，
             // 尾巴「赖登录」孤行；两行都短于标题列宽，不贴右上角标。
-            if (profile == null)
-                "登录后同步红心和歌单\n本地收藏 ${collectionTracks.size} 首，不依赖登录"
-            else "本地收藏 ${collectionTracks.size} 首\n存在这台手机里，不依赖登录",
+            // 本地收藏带总时长（1.0.23），未知时长标「约」，与最近/下载口径一致
+            run {
+                val dur = fmtQueueDuration(
+                    collectionTracks.sumOf { it.durationSec.coerceAtLeast(0).toLong() },
+                    approx = collectionTracks.any { it.durationSec <= 0 },
+                ).let { if (it.isEmpty()) "" else " · $it" }
+                if (profile == null)
+                    "登录后同步红心和歌单\n本地收藏 ${collectionTracks.size} 首$dur"
+                else "本地收藏 ${collectionTracks.size} 首$dur\n存在这台手机里，不依赖登录"
+            },
             profile?.avatar ?: "", onAvatar,
         )
         Column(Modifier.padding(horizontal = 20.dp)) {

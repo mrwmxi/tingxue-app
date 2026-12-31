@@ -1228,30 +1228,58 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                         .background(txAccentSoft())
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
-                Spacer(Modifier.width(4.dp))
-                if (state.queue.size > 1) {
+                Spacer(Modifier.weight(1f))
+                if (state.queue.isNotEmpty()) {
+                    Text(
+                        "清空", color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.pressClickable {
+                            PlayerController.clearQueue(); onDismiss()
+                        }.padding(8.dp),
+                    )
+                }
+            }
+            // 队列整理操作单独一行右对齐（1.0.23）：倒序/打乱/去重/清已播，
+            // 不再和标题信息胶囊挤同一行，窄屏也不压按钮
+            if (state.queue.size > 1) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         "倒序", color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.pressClickable {
                             PlayerController.reverseQueue()
-                        }.padding(8.dp),
+                        }.padding(horizontal = 8.dp, vertical = 6.dp),
                     )
+                    // 打乱至少 3 首才有意义（当前歌原位，其余打乱）
+                    if (state.queue.size > 2) {
+                        Text(
+                            "打乱", color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.pressClickable {
+                                PlayerController.shuffleQueue()
+                            }.padding(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                    }
+                    // 有重复才露出去重（1.0.21），没重复不占位
+                    if (state.queue.size != state.queue.distinctBy { it.key }.size) {
+                        Text(
+                            "去重", color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.pressClickable {
+                                PlayerController.dedupeQueue()
+                            }.padding(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                    }
+                    // 当前歌之前有已播曲目才露出清已播（1.0.23）
+                    if (state.index > 0) {
+                        Text(
+                            "清已播", color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.pressClickable {
+                                PlayerController.clearPlayed()
+                            }.padding(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                    }
                 }
-                // 有重复才露出去重（1.0.21），没重复不占位
-                if (state.queue.size != state.queue.distinctBy { it.key }.size) {
-                    Text(
-                        "去重", color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.pressClickable {
-                            PlayerController.dedupeQueue()
-                        }.padding(8.dp),
-                    )
-                }
-                Text(
-                    "清空", color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.pressClickable {
-                        PlayerController.clearQueue(); onDismiss()
-                    }.padding(8.dp),
-                )
             }
             if (state.queue.isEmpty()) {
                 Text(

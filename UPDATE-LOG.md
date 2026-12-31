@@ -1,5 +1,18 @@
 # 听雪 · 更新日志
 
+## 1.0.23（2026-12-31）
+
+每日自动更新一轮：队列打乱、清已播、收藏总时长，队列整理操作单独一行（双端）。双端 1.0.23/123。
+
+- 队列打乱：播放队列新增「打乱」（队列多于两首才显示），当前正在播的那首留在原位、其余打乱，播放不中断；iOS 打乱后 toast 提示。安卓新增 SHUFFLE_QUEUE 自定义命令（Playback/PlaybackService/PlayerScreen），iOS Player.shuffleQueue + QueueView。
+- 清已播：当前歌之前有已播曲目时队列头部出现「清已播」，移除当前歌之前的曲目、当前歌变队首，播放不中断；iOS 清后提示清掉首数。安卓新增 CLEAR_PLAYED 自定义命令，iOS Player.clearPlayed。
+- 队列操作行：倒序/打乱/去重/清已播挪到队列头部第二行右对齐，不再和标题信息胶囊挤同一行，窄屏不压按钮；清空留在第一行（空队列不显示）。
+- 收藏总时长：收藏页本地收藏注脚后加总时长，未知时长标「约」不冒充全量，与最近播放/离线下载口径一致。安卓收藏页副标题、iOS CollectionView/FavoritesView 共用 collectionSubtitle。
+- Android 本地构建成功：release/tingxue-native-1.0.23.apk 17,712,680 字节，sha256 57a28da37d9d300fbb87400227b0ee2b629e21df6e6b15385b1162d84c8dbe0b，aapt 核对 123/1.0.23、minSdk 26，apksigner 证书 SHA-256 与 1.0.22 一致可覆盖；包内无密钥类文件。每日轮次不发包，APK 只留本地 release/。
+- iOS 本地无 Xcode 未编译：改动文件括号平衡自查、pbxproj 两处配置均 1.0.23/123；推送后核云构建，结果随下一轮补记。
+
+真机未验：队列打乱/清已播手感与当前曲保留、队列操作行窄屏观感、收藏总时长显示、iOS 云构建与真机安装。
+
 ## 1.0.22（2026-12-30）
 
 每日自动更新一轮：队列倒序、最近播放首数与总时长、iOS 最近播放口径对齐安卓（双端）。双端 1.0.22/122。
@@ -8,7 +21,7 @@
 - 最近播放注脚：最近播放页副标题后加「X 首 · 总时长」，未知时长标「约」不冒充全量，随账号数据回来刷新。双端复用 fmtQueueDuration（安卓集合页 kind=recent、iOS RecentView recentSubtitle）。
 - iOS 口径对齐安卓：本机最近播放上限 30→50 首（安卓本就 50），首页「最近听过」4→5 首（安卓本就 5）。
 - Android 本地构建成功：release/tingxue-native-1.0.22.apk 17,711,108 字节，sha256 b44cfed0ae705cd8ed1cbc393832b233c1441390955574586518f3bf1fc16cff，aapt 核对 122/1.0.22、minSdk 26，apksigner 证书 SHA-256 与 1.0.21 一致可覆盖；包内无密钥类文件。每日轮次不发包，APK 只留本地 release/。
-- iOS 本地无 Xcode 未编译：改动文件括号平衡自查、pbxproj 两处配置均 1.0.22/122；推送后云构建结果随下一轮确认。
+- iOS 本地无 Xcode 未编译：改动文件括号平衡自查、pbxproj 两处配置均 1.0.22/122；已推送仓库（2edd586），iOS 云构建成功（ipa-output status.json sha 一致）；本句补记随下一轮入库。
 - 1.0.21 iOS 云构建核查（2026-12-30）：ipa-output status.json 仍为 1.0.19 的 abc2a1d success，1.0.20/1.0.21 构建均未回写（疑 runner 未抢到），无 1.0.20/1.0.21 IPA；本轮 1.0.22 推送一并重触发云构建，不再单独补旧版。
 
 真机未验：队列倒序手感与当前曲保留、最近播放注脚显示、iOS 云构建与真机安装。
