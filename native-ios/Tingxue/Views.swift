@@ -3111,6 +3111,7 @@ struct ChristmasView: View {
 }
 
 // 收藏副标题（1.0.23）：本地收藏首数 + 总时长，未知时长标「约」
+@MainActor
 private func collectionSubtitle(_ app: AppState, loggedIn: Bool) -> String {
     let dur = fmtQueueDuration(
         app.collection.reduce(0) { $0 + max(0, $1.duration) },
@@ -3159,6 +3160,7 @@ struct CollectionView: View {
 }
 
 // 下载/本地注脚（1.0.21）：首数 · 大小 · 总时长，未知时长标「约」
+@MainActor
 private func downloadsNote(_ downloads: DownloadStore) -> String {
     guard !downloads.items.isEmpty else { return "0 首" }
     let dur = fmtQueueDuration(
