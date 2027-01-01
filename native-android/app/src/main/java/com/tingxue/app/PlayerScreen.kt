@@ -1238,14 +1238,25 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                     )
                 }
             }
-            // 队列整理操作单独一行右对齐（1.0.23）：倒序/打乱/去重/清已播，
+            // 队列整理操作单独一行（1.0.23，1.0.24 左侧加后面剩余首数）：
+            // 倒序/打乱/去重/清已播/清后续右对齐，
             // 不再和标题信息胶囊挤同一行，窄屏也不压按钮
             if (state.queue.size > 1) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // 后面剩余首数（1.0.24）：当前歌之后还有几首，末首不显示
+                    if (state.index in state.queue.indices &&
+                        state.index < state.queue.lastIndex) {
+                        Text(
+                            "后面还有 ${state.queue.lastIndex - state.index} 首",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
                     Text(
                         "倒序", color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.pressClickable {
@@ -1276,6 +1287,16 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                             "清已播", color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.pressClickable {
                                 PlayerController.clearPlayed()
+                            }.padding(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                    }
+                    // 当前歌之后有曲目才露出清后续（1.0.24）
+                    if (state.index in state.queue.indices &&
+                        state.index < state.queue.lastIndex) {
+                        Text(
+                            "清后续", color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.pressClickable {
+                                PlayerController.clearUpcoming()
                             }.padding(horizontal = 8.dp, vertical = 6.dp),
                         )
                     }

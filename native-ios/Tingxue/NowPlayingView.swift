@@ -988,10 +988,18 @@ struct QueueView: View {
                     }
                     .padding(.bottom, 8)
 
-                    // 队列整理操作单独一行右对齐（1.0.23）：倒序/打乱/去重/清已播，
+                    // 队列整理操作单独一行（1.0.23，1.0.24 左侧加后面剩余首数）：
+                    // 倒序/打乱/去重/清已播/清后续右对齐，
                     // 不再和标题挤同一行
                     if player.queue.count > 1 {
                         HStack(spacing: 0) {
+                            // 后面剩余首数（1.0.24）：当前歌之后还有几首，末首不显示
+                            if player.index >= 0 && player.index < player.queue.count - 1 {
+                                Text("后面还有 \(player.queue.count - player.index - 1) 首")
+                                    .font(TXFont.font(size: 12))
+                                    .foregroundColor(pal.dim)
+                                    .padding(.leading, 8)
+                            }
                             Spacer()
                             queueAction("倒序") {
                                 player.reverseQueue()
@@ -1016,6 +1024,13 @@ struct QueueView: View {
                                 queueAction("清已播") {
                                     let removed = player.clearPlayed()
                                     if removed > 0 { app.toast("已清掉 \(removed) 首已播") }
+                                }
+                            }
+                            // 当前歌之后有曲目才露出清后续（1.0.24）
+                            if player.index >= 0 && player.index < player.queue.count - 1 {
+                                queueAction("清后续") {
+                                    let removed = player.clearUpcoming()
+                                    if removed > 0 { app.toast("已清掉后面 \(removed) 首") }
                                 }
                             }
                         }

@@ -371,6 +371,13 @@ class PlaybackService : MediaSessionService() {
         publish()
     }
 
+    // 清后续（1.0.24）：移除当前歌之后的曲目，只留已播与当前歌，播放不中断
+    private fun clearUpcoming() {
+        if (index !in queue.indices || index >= queue.lastIndex) return
+        queue = queue.take(index + 1)
+        publish()
+    }
+
     private fun addNext(track: Track) {
         val list = queue.toMutableList()
         val at = if (index in list.indices) index + 1 else list.size
@@ -837,6 +844,7 @@ class PlaybackService : MediaSessionService() {
                 Commands.REVERSE_QUEUE -> reverseQueue()
                 Commands.SHUFFLE_QUEUE -> shuffleQueue()
                 Commands.CLEAR_PLAYED -> clearPlayed()
+                Commands.CLEAR_UPCOMING -> clearUpcoming()
                 Commands.ADD_QUEUE -> args.getString("track")?.let {
                     addToQueue(Track.fromJson(JSONObject(it)))
                 }

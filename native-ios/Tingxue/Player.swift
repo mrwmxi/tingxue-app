@@ -562,6 +562,17 @@ final class Player: ObservableObject {
         return removed
     }
 
+    /// 清后续（1.0.24）：移除当前歌之后的曲目，只留已播与当前歌，
+    /// 播放不中断。返回移除首数。
+    @discardableResult
+    func clearUpcoming() -> Int {
+        guard index >= 0, index < queue.count - 1 else { return 0 }
+        let removed = queue.count - index - 1
+        queue = Array(queue.prefix(index + 1))
+        persistQueue()
+        return removed
+    }
+
     func clearQueue() {
         queue = []
         index = -1
