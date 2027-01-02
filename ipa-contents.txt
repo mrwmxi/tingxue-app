@@ -1,0 +1,20 @@
+Archive:  release/tingxue.ipa
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+        0  01-02-2027 14:18   Payload/
+        0  01-02-2027 14:18   Payload/Tingxue.app/
+  3195468  01-02-2027 14:18   Payload/Tingxue.app/ChillRoundGothic_Bold.ttf
+  3324108  01-02-2027 14:18   Payload/Tingxue.app/ChillRoundGothic_Heavy.ttf
+     7130  01-02-2027 14:18   Payload/Tingxue.app/AppIcon60x60@2x.png
+    16456  01-02-2027 14:18   Payload/Tingxue.app/__preview.dylib
+    58200  01-02-2027 14:18   Payload/Tingxue.app/Assets.car
+     9088  01-02-2027 14:18   Payload/Tingxue.app/AppIcon76x76@2x~ipad.png
+     4355  01-02-2027 14:18   Payload/Tingxue.app/OFL.txt
+  3260352  01-02-2027 14:18   Payload/Tingxue.app/ChillRoundGothic_Regular.ttf
+ 15831872  01-02-2027 14:18   Payload/Tingxue.app/Tingxue.debug.dylib
+  3219168  01-02-2027 14:18   Payload/Tingxue.app/ChillRoundGothic_Medium.ttf
+    72688  01-02-2027 14:18   Payload/Tingxue.app/Tingxue
+     2163  01-02-2027 14:18   Payload/Tingxue.app/Info.plist
+        8  01-02-2027 14:18   Payload/Tingxue.app/PkgInfo
+---------                     -------
+ 29001056                     15 files
