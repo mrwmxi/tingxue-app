@@ -126,8 +126,8 @@ fun fmtTime(sec: Long): String {
     return "%d:%02d".format(sec / 60, sec % 60)
 }
 
-/** 队列总时长（1.0.19）：只累加已知时长，有未知时 approx=true 显示「约」。 */
-fun fmtQueueDuration(sec: Long, approx: Boolean): String {
+/** 时长正文（1.0.25 抽出）：只累加已知时长，有未知时 approx=true 显示「约」。 */
+fun fmtDuration(sec: Long, approx: Boolean): String {
     if (sec <= 0) return ""
     val h = sec / 3600; val m = (sec % 3600) / 60; val s = sec % 60
     val body = when {
@@ -137,7 +137,14 @@ fun fmtQueueDuration(sec: Long, approx: Boolean): String {
         m > 0 -> "$m 分"
         else -> "$s 秒"
     }
-    return "总时长" + (if (approx) "约 " else " ") + body
+    return (if (approx) "约 " else "") + body
+}
+
+/** 队列总时长（1.0.19）：口径同 fmtDuration，前缀「总时长」。 */
+fun fmtQueueDuration(sec: Long, approx: Boolean): String {
+    val body = fmtDuration(sec, approx)
+    if (body.isEmpty()) return ""
+    return if (approx) "总时长$body" else "总时长 $body"
 }
 
 fun fmtSize(bytes: Long): String = when {

@@ -945,13 +945,24 @@ struct QueueView: View {
             + (dur.isEmpty ? "" : " · \(dur)")
     }
 
+    // 后面剩余首数+时长（1.0.24/1.0.25）：当前歌之后还有几首、
+    // 还要播多久，未知时长标「约」，末首/无当前歌返回空不显示
+    private var remainingText: String {
+        guard player.index >= 0, player.index < player.queue.count - 1
+        else { return "" }
+        let upcoming = Array(player.queue.dropFirst(player.index + 1))
+        let dur = fmtDuration(upcoming.reduce(0) { $0 + max(0, $1.duration) },
+                              approx: upcoming.contains { $0.duration <= 0 })
+        return "后面还有 \(upcoming.count) 首" + (dur.isEmpty ? "" : " · \(dur)")
+    }
+
     private func queueAction(_ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
                 .font(TXFont.font(size: 14, weight: .medium))
                 .foregroundColor(pal.accent)
                 .frame(height: 36)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 7)
                 .contentShape(Rectangle())
         }
         .buttonStyle(TXPressStyle())
@@ -993,14 +1004,17 @@ struct QueueView: View {
                     // 不再和标题挤同一行
                     if player.queue.count > 1 {
                         HStack(spacing: 0) {
-                            // 后面剩余首数（1.0.24）：当前歌之后还有几首，末首不显示
-                            if player.index >= 0 && player.index < player.queue.count - 1 {
-                                Text("后面还有 \(player.queue.count - player.index - 1) 首")
+                            // 后面剩余首数+时长（1.0.25）：单行省略，
+                            // 窄屏不挤右侧操作按钮
+                            if !remainingText.isEmpty {
+                                Text(remainingText)
                                     .font(TXFont.font(size: 12))
                                     .foregroundColor(pal.dim)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
                                     .padding(.leading, 8)
                             }
-                            Spacer()
+                            Spacer(minLength: 4)
                             queueAction("倒序") {
                                 player.reverseQueue()
                                 app.toast("队列已倒序")
@@ -1095,11 +1109,24 @@ struct QueueView: View {
                                   ? TXFont.font(size: 15, weight: .semibold) : TXFont.song)
                             .foregroundColor(isCurrent ? pal.accent : pal.text)
                             .lineLimit(1)
-                        Text(track.artist)
+                        // 歌手后带单曲时长（1.0.25），未知不显示不编造
+                        Text(track.artist + (track.duration > 0
+                             ? " · \(fmtTime(track.duration))" : ""))
                             .font(TXFont.sub).foregroundColor(pal.dim)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
+                    // 当前歌状态标识（1.0.25）：暂停/加载时也不只靠高亮猜
+                    if isCurrent {
+                        Text(player.isLoading ? "加载中"
+                             : (player.isPlaying ? "正在播放" : "已暂停"))
+                            .font(TXFont.font(size: 11, weight: .bold))
+                            .foregroundColor(pal.accent)
+                            .lineLimit(1)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(pal.accentSoft)
+                            .clipShape(Capsule())
+                    }
                     if isCurrent && player.isPlaying {
                         EqBars()
                     }

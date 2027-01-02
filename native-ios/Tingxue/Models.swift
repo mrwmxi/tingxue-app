@@ -295,8 +295,8 @@ func fmtTime(_ s: Double) -> String {
     return "\(total / 60):\(String(format: "%02d", total % 60))"
 }
 
-// 队列总时长（1.0.19）：只累加已知时长，有未知时 approx=true 显示「约」
-func fmtQueueDuration(_ sec: Double, approx: Bool) -> String {
+// 时长正文（1.0.25 抽出）：只累加已知时长，有未知时 approx=true 显示「约」
+func fmtDuration(_ sec: Double, approx: Bool) -> String {
     let total = Int(sec)
     guard total > 0 else { return "" }
     let h = total / 3600, m = (total % 3600) / 60, s = total % 60
@@ -306,7 +306,14 @@ func fmtQueueDuration(_ sec: Double, approx: Bool) -> String {
     else if m > 0 && s > 0 { body = "\(m) 分 \(s) 秒" }
     else if m > 0 { body = "\(m) 分" }
     else { body = "\(s) 秒" }
-    return "总时长" + (approx ? "约 " : " ") + body
+    return (approx ? "约 " : "") + body
+}
+
+// 队列总时长（1.0.19）：口径同 fmtDuration，前缀「总时长」
+func fmtQueueDuration(_ sec: Double, approx: Bool) -> String {
+    let body = fmtDuration(sec, approx: approx)
+    if body.isEmpty { return "" }
+    return approx ? "总时长\(body)" : "总时长 \(body)"
 }
 
 // 文件大小（1.0.21，对齐安卓 fmtSize 口径）

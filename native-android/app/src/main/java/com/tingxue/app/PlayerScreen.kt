@@ -1246,22 +1246,32 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // 后面剩余首数（1.0.24）：当前歌之后还有几首，末首不显示
+                    // 后面剩余首数+时长（1.0.24/1.0.25）：当前歌之后还有
+                    // 几首、还要播多久，未知时长标「约」，末首不显示；
+                    // 文案占剩余宽度省略，窄屏不挤右侧操作按钮
                     if (state.index in state.queue.indices &&
                         state.index < state.queue.lastIndex) {
-                        Text(
-                            "后面还有 ${state.queue.lastIndex - state.index} 首",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 8.dp),
+                        val upcoming = state.queue.drop(state.index + 1)
+                        val remainDur = fmtDuration(
+                            upcoming.sumOf { it.durationSec.coerceAtLeast(0).toLong() },
+                            approx = upcoming.any { it.durationSec <= 0 },
                         )
+                        Text(
+                            "后面还有 ${upcoming.size} 首" +
+                                if (remainDur.isEmpty()) "" else " · $remainDur",
+                            fontSize = 12.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f).padding(start = 8.dp),
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
                     }
-                    Spacer(Modifier.weight(1f))
                     Text(
                         "倒序", color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.pressClickable {
                             PlayerController.reverseQueue()
-                        }.padding(horizontal = 8.dp, vertical = 6.dp),
+                        }.padding(horizontal = 6.dp, vertical = 6.dp),
                     )
                     // 打乱至少 3 首才有意义（当前歌原位，其余打乱）
                     if (state.queue.size > 2) {
@@ -1269,7 +1279,7 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                             "打乱", color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.pressClickable {
                                 PlayerController.shuffleQueue()
-                            }.padding(horizontal = 8.dp, vertical = 6.dp),
+                            }.padding(horizontal = 6.dp, vertical = 6.dp),
                         )
                     }
                     // 有重复才露出去重（1.0.21），没重复不占位
@@ -1278,7 +1288,7 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                             "去重", color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.pressClickable {
                                 PlayerController.dedupeQueue()
-                            }.padding(horizontal = 8.dp, vertical = 6.dp),
+                            }.padding(horizontal = 6.dp, vertical = 6.dp),
                         )
                     }
                     // 当前歌之前有已播曲目才露出清已播（1.0.23）
@@ -1287,7 +1297,7 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                             "清已播", color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.pressClickable {
                                 PlayerController.clearPlayed()
-                            }.padding(horizontal = 8.dp, vertical = 6.dp),
+                            }.padding(horizontal = 6.dp, vertical = 6.dp),
                         )
                     }
                     // 当前歌之后有曲目才露出清后续（1.0.24）
@@ -1297,7 +1307,7 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                             "清后续", color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.pressClickable {
                                 PlayerController.clearUpcoming()
-                            }.padding(horizontal = 8.dp, vertical = 6.dp),
+                            }.padding(horizontal = 6.dp, vertical = 6.dp),
                         )
                     }
                 }
@@ -1339,11 +1349,33 @@ fun QueueSheet(state: PlaybackUiState, onDismiss: () -> Unit) {
                                     else FontWeight.Medium,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
+                            // 歌手后带单曲时长（1.0.25），未知不显示不编造
                             Text(
-                                track.artist, fontSize = 13.sp,
+                                track.artist +
+                                    if (track.durationSec > 0)
+                                        " · ${fmtTime(track.durationSec.toLong())}"
+                                    else "",
+                                fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                        // 当前歌状态标识（1.0.25）：暂停/加载时也不只靠高亮猜
+                        if (i == state.index) {
+                            Text(
+                                when {
+                                    state.loading -> "加载中"
+                                    state.isPlaying -> "正在播放"
+                                    else -> "已暂停"
+                                },
+                                fontSize = 11.sp, maxLines = 1,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clip(Tx.pillShape)
+                                    .background(txAccentSoft())
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
                         }
                         if (track.source != Source.NETEASE && track.source != Source.LOCAL) {
                             SourceBadge(track.source)
